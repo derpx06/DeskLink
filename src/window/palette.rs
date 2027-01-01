@@ -142,6 +142,11 @@ pub(crate) fn run_search_action(
         .into_iter()
         .find(|action| action.device == device && action.title == title)
     {
+        // It names its own device, whichever the window has selected: the page
+        // it opens and the ring it sends are that one's.
+        if !device.is_empty() && window.selected_id().as_deref() != Some(device) {
+            window.select_device(device);
+        }
         run(window, &action.target);
     }
 }
@@ -185,8 +190,7 @@ fn gather(window: &DesklinkWindow) -> Sources {
 // ── The dialog ────────────────────────────────────────────────────────────
 
 fn section_title(group: Group) -> gtk::Widget {
-    // Capitals in the mono face, as the canvas has them ("ACTIONS", "NOTES").
-    let header = ui_kit::section_header(&group.title().to_uppercase());
+    let header = ui_kit::section_header(group.title());
     header.add_css_class("dl-palette-group");
     header.set_margin_top(12);
     header.set_margin_bottom(4);
@@ -228,8 +232,16 @@ fn row_for(item: &Item, group: Group, keys: bool, idle: bool, query: &str) -> ad
         row.set_tooltip_text(Some(&item.title));
     }
     if let Some(accel) = item.accel.filter(|_| keys) {
-        let keys = gtk::ShortcutLabel::new(accel);
-        keys.set_valign(gtk::Align::Center);
+        // Plain words, as the sidebar writes them ("Ctrl O"); the row itself is
+        // what a screen reader reads.
+        let words = gtk::accelerator_parse(accel)
+            .map(|(key, mods)| gtk::accelerator_get_label(key, mods).replace('+', " "))
+            .unwrap_or_default();
+        let keys = gtk::Label::builder()
+            .label(words)
+            .valign(gtk::Align::Center)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
         keys.add_css_class("dl-palette-keys");
         row.add_suffix(&keys);
     }

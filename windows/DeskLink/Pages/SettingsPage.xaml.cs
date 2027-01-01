@@ -23,7 +23,9 @@ public sealed partial class SettingsPage : Page, ITakesOne
     readonly ObservableCollection<SettingEntry> rows = [];
     SettingSection[] all = [];
     int? opened;
-    bool narrow, drawing, alone;
+    bool narrow, drawing, alone, reading, again;
+    /// <summary><see cref="all"/> is what was found for the words searched for, not every section.</summary>
+    bool found;
     string? asked;
 
     public SettingsPage()
@@ -38,7 +40,6 @@ public sealed partial class SettingsPage : Page, ITakesOne
             SettingView.Pressed += Press;
             SettingView.Placed += Place;
             Read();
-            if (asked is { } thing) Take(thing);
         };
         Unloaded += (_, _) =>
         {
@@ -64,9 +65,15 @@ public sealed partial class SettingsPage : Page, ITakesOne
     /// <summary>Goes to a section by its number, or to a row by its key.</summary>
     public void Take(string thing)
     {
+        // Not before every row is there: Read comes back to it.
+        if (Searching || found || reading || all.Length == 0)
+        {
+            asked = thing;
+            Search.Text = "";
+            Read();
+            return;
+        }
         asked = null;
-        // The box says that it was emptied a moment late: until then the list is still what was searched for.
-        if (Searching) { Search.Text = ""; Read(); }
         if (int.TryParse(thing, out var section)) { Open(section); return; }
         var at = Array.FindIndex(all, one => one.Parts.Any(part => part.Rows.Any(row => row.Key == thing)));
         if (at < 0) return;
@@ -75,11 +82,36 @@ public sealed partial class SettingsPage : Page, ITakesOne
         if (rows.ToList().FindIndex(row => row.Key == thing) is >= 0 and var row) Rows.GetOrCreateElement(row).StartBringIntoView(new() { VerticalAlignmentRatio = 0, AnimationDesired = false });
     }
 
-    void Read()
+    /// <summary>Reads the rows away from this thread. What changes meanwhile is read once after it, and only the last is drawn.</summary>
+    async void Read()
     {
-        try { all = Desk.Ask<SettingSection[]>("settings", new JsonArray(Device, Search.Text)) ?? []; }
-        catch (Exception reason) when (reason is EngineException or DllNotFoundException) { Log.Write(reason.Message); return; }
-        Draw();
+        again = true;
+        if (reading) return;
+        reading = true;
+        try
+        {
+            while (again)
+            {
+                again = false;
+                var (device, words) = (Device, Search.Text);
+                var now = await Task.Run(() => Desk.Ask<SettingSection[]>("settings", new JsonArray(device, words)));
+                if (!IsLoaded) return;
+                if (again) continue;
+                (all, found) = (now ?? [], !string.IsNullOrWhiteSpace(words));
+                Draw();
+            }
+        }
+        catch (Exception reason) when (reason is EngineException or DllNotFoundException)
+        {
+            Log.Write(reason.Message);
+            if (all.Length > 0) { App.Main.Say(reason.Message, InfoBarSeverity.Error); return; }
+            NoMatch.Glyph = "\uE783";
+            NoMatch.Say("The settings could not be read", reason.Message, "Try again", Read);
+            NoMatch.Visibility = Visibility.Visible;
+            return;
+        }
+        finally { reading = false; }
+        if (asked is { } thing && all.Length > 0) Take(thing);
     }
 
     bool Searching => !string.IsNullOrWhiteSpace(Search.Text);
@@ -91,19 +123,19 @@ public sealed partial class SettingsPage : Page, ITakesOne
         // While something is searched for their lines stay as they were.
         sections.Follow([.. all.Select((section, at) => (Key: at.ToString(), Row: new SectionRow(section.Title, section.Line, glyphs[at])))],
             row => row.Key, (key, row) => new(key, row.Row), row => row.Row);
-        List.SelectedItem = Searching || opened is not { } open ? null : sections[open];
-        var shown = Searching ? all : opened is { } one ? [all[one]] : [];
+        List.SelectedItem = found || opened is not { } open ? null : sections[open];
+        var shown = found ? all : opened is { } one ? [all[one]] : [];
         var listed = shown.SelectMany(section => section.Parts.SelectMany(part => part.Rows.Select((row, at) => new ListedSetting(row,
-            at > 0 ? null : !Searching ? part.Title : part.Title.Length > 0 ? $"{section.Title} \u00B7 {part.Title}" : section.Title,
-            at > 0 || Searching ? null : part.Line)))).ToList();
+            at > 0 ? null : !found ? part.Title : part.Title.Length > 0 ? $"{section.Title} \u00B7 {part.Title}" : section.Title,
+            at > 0 || found ? null : part.Line)))).ToList();
         rows.Follow(listed, row => row.Row.Key, (key, row) => new(key, row));
-        Which.Text = Searching ? "Found" : opened is { } which ? all[which].Title : "";
+        Which.Text = found ? "Found" : opened is { } which ? all[which].Title : "";
         // A section can be all about a paired device: before there is one its page says so instead of staying blank.
         var none = listed.Count == 0;
-        Which.Visibility = Show.Unless(Searching && none);
+        Which.Visibility = Show.Unless(found && none);
         NoMatch.Visibility = Show.If(none);
-        if (none) NoMatch.Glyph = Searching ? "\uE721" : "\uE8EA";
-        if (none && Searching) NoMatch.Say($"Nothing matches \u201c{Search.Text.Trim()}\u201d", "Try another word.", "Clear search", () => { Search.Text = ""; Search.Focus(FocusState.Programmatic); });
+        if (none) NoMatch.Glyph = found ? "\uE721" : "\uE8EA";
+        if (none && found) NoMatch.Say($"Nothing matches \u201c{Search.Text.Trim()}\u201d", "Try another word.", "Clear search", () => { Search.Text = ""; Search.Focus(FocusState.Programmatic); });
         else if (none) NoMatch.Say("Pair a device first", "These settings are about a paired device.", "Pair a device", () => Frame.Navigate(typeof(PairPage)));
         drawing = false;
         Arrange();
@@ -118,8 +150,8 @@ public sealed partial class SettingsPage : Page, ITakesOne
 
     void Arrange()
     {
-        var one = Searching || opened is not null;
-        Back.Visibility = Show.If(narrow && !Searching);
+        var one = found || opened is not null;
+        Back.Visibility = Show.If(narrow && !found);
         List.Visibility = Show.Unless(narrow && one);
         OnePane.Visibility = Show.If(one);
         ListSide.Width = narrow ? new(one ? 0 : 1, GridUnitType.Star) : new(272);

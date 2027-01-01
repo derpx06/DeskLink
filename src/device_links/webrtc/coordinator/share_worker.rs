@@ -1041,6 +1041,8 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
     });
 
     let mut held_inputs = std::collections::HashSet::<(bool, i32)>::new();
+    // Where the phone has put the pointer; from an unknown start while it only pushed it.
+    let mut pointer_at = (0.0, 0.0);
     let mut portal_revoked = false;
     let mut no_video = false;
     // Why the desk ended the share, when it did: the phone is told.
@@ -1125,6 +1127,10 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
                 again = true;
                 break;
             }
+        }
+        // From here the device's input goes to the helper, so what is still held by us would never be let go.
+        if !held_inputs.is_empty() && by_helper() {
+            release_held_portal_inputs(&**portal, &mut held_inputs);
         }
         let now_seen = see();
         if now_seen != seen {
@@ -1272,15 +1278,16 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
                 {
                     scroll_open = Some(std::time::Instant::now());
                 }
-                let clicked = || {
+                let clicked = |spot| {
                     if let Some(watcher) = &text_focus {
-                        watcher.clicked();
+                        watcher.clicked(spot);
                     }
                 };
                 if apply_input_batch(
                     &**portal,
                     coalesce_motion(actions),
                     &mut held_inputs,
+                    &mut pointer_at,
                     clicked,
                 ) {
                     // A revoked session is what makes every call fail; without
@@ -1438,6 +1445,9 @@ pub(super) fn screen_stopped(
     stopped
 }
 
+/// `BTN_LEFT`: the click that puts a caret in a text field.
+const LEFT_BUTTON: i32 = 0x110;
+
 /// Applies one batch of the phone's input to the shared desktop and keeps the
 /// set of keys and buttons it holds pressed. Returns true when the session
 /// was revoked underneath (every call then fails).
@@ -1450,7 +1460,8 @@ pub(super) fn apply_input_batch(
     portal: &dyn DesktopSession,
     actions: Vec<PortalInputAction>,
     held_inputs: &mut std::collections::HashSet<(bool, i32)>,
-    mut clicked: impl FnMut(),
+    pointer_at: &mut (f64, f64),
+    mut clicked: impl FnMut((f64, f64)),
 ) -> bool {
     let mut failed = false;
     for action in actions {
@@ -1462,6 +1473,13 @@ pub(super) fn apply_input_batch(
         let pressed = match &action {
             PortalInputAction::Button { pressed, .. } | PortalInputAction::Key { pressed, .. } => {
                 Some(*pressed)
+            }
+            _ => None,
+        };
+        let moved = match &action {
+            PortalInputAction::AbsoluteMotion(x, y) => Some((*x, *y)),
+            PortalInputAction::RelativeMotion(dx, dy) => {
+                Some((pointer_at.0 + dx, pointer_at.1 + dy))
             }
             _ => None,
         };
@@ -1486,9 +1504,12 @@ pub(super) fn apply_input_batch(
             failed = true;
             continue;
         }
+        if let Some(moved) = moved {
+            *pointer_at = moved;
+        }
         if let (Some(held), Some(pressed)) = (held, pressed) {
-            if pressed && !held.0 {
-                clicked();
+            if pressed && held == (false, LEFT_BUTTON) {
+                clicked(*pointer_at);
             }
             if pressed {
                 held_inputs.insert(held);

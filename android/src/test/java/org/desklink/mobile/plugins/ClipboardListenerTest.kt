@@ -165,9 +165,14 @@ class ClipboardListenerTest {
             listener.setText(text)
             ShadowLooper.idleMainLooper()
             assertEquals("the same text is not set again", first, changes)
+            // Sent again later: something may have been copied here meanwhile, unseen.
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(5))
+            listener.setText(text)
+            ShadowLooper.idleMainLooper()
+            assertEquals("the same text later is", first + 1, changes)
             listener.setText("something else")
             ShadowLooper.idleMainLooper()
-            assertEquals("a different text is", first + 1, changes)
+            assertEquals("a different text is", first + 2, changes)
         } finally {
             cm.removePrimaryClipChangedListener(watch)
         }

@@ -292,14 +292,17 @@ class ClipboardListener private constructor(ctx: Context) {
     /** The text the desk last put on this clipboard: the same text arriving again is not put again. */
     private var lastRemoteText: String? = null
 
+    /** When this phone's own newest copy was made; 0 when the clipboard's own time is not known. A computer's copy is not counted. */
+    fun ownCopyAt(): Long = if (fromPeer) copiedAt else newestLocalCopy()
+
     /**
-     * The desk's copy: put on this phone's clipboard, and never sent back. The same text again (a resend after a reconnect, a
-     * repeated copy) is left alone: setting the clip again made the keyboard's clipboard strip and Android's paste notice show
-     * it again and again.
+     * The desk's copy: put on this phone's clipboard, and never sent back. The same text again at once (a repeated copy) is left
+     * alone: setting the clip again made the keyboard's clipboard strip and Android's paste notice show it again and again.
+     * Later it is set: something may have been copied here meanwhile, which Android does not tell a background app.
      */
     fun setText(text: String?) {
         if (text == null) return
-        if (text == lastRemoteText && text == currentContent) return
+        if (text == lastRemoteText && text == currentContent && SystemClock.elapsedRealtime() - remoteSetAt < SAME_TEXT_MS) return
         // Soak probe (featsoak.py): length and String.hashCode only, never the text.
         if (BuildConfig.DEBUG) Log.i("DeskLink/Clipboard", "[DL-CLIP] from desk len=${text.length} h=${text.hashCode()}")
         lastRemoteText = text
@@ -427,6 +430,9 @@ class ClipboardListener private constructor(ctx: Context) {
         const val PEER_LABEL = "DeskLink peer"
 
         private const val PREVIEW_CHECK_MS = 2_000L
+
+        /** The same text from the desk within this long is a repeat, not a new copy. */
+        private const val SAME_TEXT_MS = 2_000L
         private const val TAG = "DeskLink/Clipboard"
         /** The old stored switch: it made a grant alone start the watch at launch. Removed quietly (see RemovedFeatures). */
         const val KEY_AUTO_SYNC = "clipboard_auto_sync"

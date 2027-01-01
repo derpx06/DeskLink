@@ -1079,6 +1079,32 @@ class TerminalClientTest {
         assertTrue(h.inputs().isEmpty())
     }
 
+    /** The first keys in a terminal just opened wait for the computer's answer to the attach. */
+    @Test
+    fun keysTypedWhileTheTerminalIsOpeningAreSentOnceItIs() {
+        val h = Harness()
+        h.ready(); h.listed(bash)
+        h.client.sink("t1", 24, 80)
+        h.client.attachOrResize("t1", 24, 80)
+        h.client.sendInput("t1", "l".toByteArray())
+        h.client.sendInput("t1", "s\r".toByteArray())
+        assertTrue("not before the answer", h.inputs().isEmpty())
+        h.attached("t1")
+        assertEquals("ls\r", h.inputs().joinToString("") { String(it.data) })
+    }
+
+    @Test
+    fun keysTypedBeforeARefusedAttachAreNeverSent() {
+        val h = Harness()
+        h.ready(); h.listed(bash)
+        h.client.sink("t1", 24, 80)
+        h.client.attachOrResize("t1", 24, 80)
+        h.client.sendInput("t1", "rm\r".toByteArray())
+        h.error("busy", "t1")
+        h.open()
+        assertTrue(h.inputs().isEmpty())
+    }
+
     @Test
     fun anUnboundedBacklogOfInputIsRefused() {
         val h = Harness(deferred = true)

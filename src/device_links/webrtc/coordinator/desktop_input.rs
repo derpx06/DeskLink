@@ -74,6 +74,13 @@ pub(crate) fn dispatch_desktop_remote_input(
     if actions.iter().any(is_press) {
         tell_when_blocked(&binding.device_id);
     }
+    #[cfg(windows)]
+    if actions
+        .iter()
+        .any(|action| matches!(action, PortalInputAction::Button { pressed: true, .. }))
+    {
+        tell_when_click_blocked(&binding.device_id);
+    }
     let mut command = DesktopPortalCommand::Input(actions);
     let give_up = std::time::Instant::now() + RELEASE_WAIT;
     loop {
@@ -112,21 +119,41 @@ fn is_press(action: &PortalInputAction) -> bool {
 /// Where the OS drops the input for the window in front without an error, the person at the peer is told, once a
 /// minute at most for each reason: their taps just did nothing.
 pub(super) fn tell_when_blocked(device_id: &str) {
-    static TOLD: Mutex<Vec<(&str, std::time::Instant)>> = Mutex::new(Vec::new());
-    let Some(why) = crate::platform::Platform::current().input.blocked() else {
-        return;
-    };
-    let Ok(mut told) = TOLD.lock() else {
-        return;
-    };
-    told.retain(|(_, at)| at.elapsed() < std::time::Duration::from_secs(60));
-    if told.iter().any(|(said, _)| *said == why) {
+    if let Some(why) = crate::platform::Platform::current().input.blocked() {
+        crate::device_links::webrtc::desktop_session::tell_peer(device_id, why);
+    }
+}
+
+/// The same for the window a click lands on, which need not be the one in front: looked at once the pointer is there,
+/// and not on this thread, which has the next input to pass on.
+#[cfg(windows)]
+fn tell_when_click_blocked(device_id: &str) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static LOOKING: AtomicBool = AtomicBool::new(false);
+    if LOOKING.swap(true, Ordering::AcqRel) {
         return;
     }
-    told.push((why, std::time::Instant::now()));
-    let mut packet = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_PING);
-    packet.set("message", why);
-    crate::device_links::desk_features::send(device_id, &packet);
+    let device_id = device_id.to_string();
+    let started = std::thread::Builder::new()
+        .name("desklink-click-blocked".into())
+        .spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            LOOKING.store(false, Ordering::Release);
+            // In front as well: that was told already.
+            let told = crate::platform::Platform::current()
+                .input
+                .blocked()
+                .is_some();
+            if !told && crate::os::elevated::under_pointer() {
+                crate::device_links::webrtc::desktop_session::tell_peer(
+                    &device_id,
+                    crate::os::elevated::CLICKED,
+                );
+            }
+        });
+    if started.is_err() {
+        LOOKING.store(false, Ordering::Release);
+    }
 }
 
 /// How long a release waits for room in a full portal queue.
@@ -187,6 +214,23 @@ pub(super) fn authorize_desktop_remote_input(
     // complete action batch first, then consume its sequence and extend expiry.
     let actions = input_actions(packet)?;
     session.verify_peer_input(packet, owner_device_id, now)?;
+    let points = actions.iter().any(|action| {
+        matches!(
+            action,
+            PortalInputAction::AbsoluteMotion(..)
+                | PortalInputAction::RelativeMotion(..)
+                | PortalInputAction::Button { .. }
+        )
+    });
+    let sequence = packet.get_i64(remote_session::FIELD_INPUT_SEQUENCE);
+    if points
+        && sequence.is_some_and(|sequence| session.pointer_is_late(sequence))
+        && matches!(actions[..], [PortalInputAction::AbsoluteMotion(..)])
+    {
+        // A place the pointer has already left: applied, it would jump back.
+        // Late relative motion still counts, its distance is not in the newer one.
+        return Ok(Vec::new());
+    }
     #[cfg(debug_assertions)]
     debug_log!("[DeskLink] Phone input -> {}", input_log(&actions));
     Ok(actions)

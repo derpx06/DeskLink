@@ -218,10 +218,15 @@ class Device : PacketReceiver {
     private val pluginsChangedListeners = CopyOnWriteArrayList<PluginsChangedListener>()
 
     /** Interactive packets before bulk ones (contacts, file requests, manifests); a full lane is reported. */
-    private val outbound = OutboundQueue<NetworkPacketWithCallback>(onExpired = { item ->
+    private val outbound = OutboundQueue<NetworkPacketWithCallback>(onExpired = ::outboundExpired)
+
+    /** Pointer and keys, with a sender of their own: one that waits on something else never holds up a key. */
+    private val outboundInput = OutboundQueue<NetworkPacketWithCallback>(onExpired = ::outboundExpired)
+
+    private fun outboundExpired(item: NetworkPacketWithCallback) {
         item.np.payload?.release()
         failExpired(listOf(QueuedFeature(item.np, item.callback, item.queuedAt)))
-    })
+    }
 
     /** Files in flight (their own threads, [FILE_SENDS_IN_FLIGHT] at a time) and waiting; the rest are refused and reported. */
     private val fileSendPool = org.desklink.mobile.helpers.Guarded.Pool(
@@ -799,7 +804,7 @@ class Device : PacketReceiver {
         // Drained, not closed: the LAN link stays after an unpair, and closing stopped every later send on it (pairing
         // again said "not reachable" until the link died, up to 5 minutes).
         // Bootstrap packets stay: the pair:false PairingHandler.unpair() just queued must still go out.
-        outbound.drain { queued -> isBootstrapPacketType(queued.np.type) }.forEach { queued ->
+        (outbound.drain { queued -> isBootstrapPacketType(queued.np.type) } + outboundInput.drain()).forEach { queued ->
             queued.np.payload?.release()
             queued.callback.onFailure(IllegalStateException("Device was unpaired"))
         }
@@ -923,20 +928,8 @@ class Device : PacketReceiver {
             if (sendCoroutine == null) {
                 outbound.reopen()
                 sendCoroutine = CoroutineScope(Dispatchers.IO + org.desklink.mobile.helpers.Guarded.handler("background")).launch {
-                    while (true) {
-                        val (np, callback, queuedAt) = runInterruptible { outbound.take() } ?: break
-                        // A file blocks until the peer has it, however long that takes: it runs on
-                        // its own threads so everything queued behind it keeps flowing.
-                        // One packet that throws is that packet's failure, not the end of the sender for good.
-                        try {
-                            if (isFileSend(np)) sendFileAsync(np, callback) else sendPacketBlocking(np, callback, false, queuedAt)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Log.w("DeskLink/Device", "Outbound packet failed (${e.javaClass.simpleName}); sender carries on")
-                            runCatching { callback.onFailure(e) }
-                        }
-                    }
+                    launch { serve(outbound) }
+                    launch { serve(outboundInput) }
                 }
             }
         }
@@ -967,6 +960,23 @@ class Device : PacketReceiver {
         // An introduction answered yes: the lower id asks to pair now that a link to that certificate exists.
         if (!isPaired) runCatching { org.desklink.mobile.plugins.introduce.Introductions.onLink(this) }
         return true
+    }
+
+    private suspend fun serve(queue: OutboundQueue<NetworkPacketWithCallback>) {
+        while (true) {
+            val (np, callback, queuedAt) = runInterruptible { queue.take() } ?: break
+            // A file blocks until the peer has it, however long that takes: it runs on
+            // its own threads so everything queued behind it keeps flowing.
+            // One packet that throws is that packet's failure, not the end of the sender for good.
+            try {
+                if (isFileSend(np)) sendFileAsync(np, callback) else sendPacketBlocking(np, callback, false, queuedAt)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("DeskLink/Device", "Outbound packet failed (${e.javaClass.simpleName}); sender carries on")
+                runCatching { callback.onFailure(e) }
+            }
+        }
     }
 
     @WorkerThread
@@ -1306,7 +1316,8 @@ class Device : PacketReceiver {
     fun sendBulk(np: NetworkPacket, callback: SendPacketStatusCallback = defaultCallback) = enqueue(np, callback, bulk = true)
 
     private fun enqueue(np: NetworkPacket, callback: SendPacketStatusCallback, bulk: Boolean) {
-        if (!outbound.offer(NetworkPacketWithCallback(np, callback), bulk)) {
+        val queue = if (np.type == DeskLinkProtocol.PACKET_TYPE_MOUSEPAD_REQUEST) outboundInput else outbound
+        if (!queue.offer(NetworkPacketWithCallback(np, callback), bulk)) {
             np.payload?.release() // a SAF stream would otherwise leak
             reportNotSent(callback, "outbound queue is full")
             return
@@ -1319,7 +1330,8 @@ class Device : PacketReceiver {
     private val purgeOutboundTask: Runnable = object : Runnable {
         override fun run() {
             outbound.purgeExpired()
-            if (outbound.size() > 0) expiryHandler.postDelayed(this, PENDING_FEATURE_MAX_AGE_MS / 2)
+            outboundInput.purgeExpired()
+            if (outbound.size() + outboundInput.size() > 0) expiryHandler.postDelayed(this, PENDING_FEATURE_MAX_AGE_MS / 2)
         }
     }
 

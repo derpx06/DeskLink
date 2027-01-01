@@ -466,11 +466,7 @@ impl DaemonWorker {
             DaemonCommand::SetOnboardingSeen(on) => {
                 self.update_settings(|settings| settings.onboarding_seen = on)
             }
-            DaemonCommand::SendFindPhone(id) => {
-                self.send_find_phone(&id);
-                // PHONE-EXTRAS-3: a dozing phone is thawed now, not by the next 10 s heartbeat.
-                crate::device_links::desk_features::thaw_dozing_phone(&id);
-            }
+            DaemonCommand::SendFindPhone(id) => self.send_find_phone(&id),
             DaemonCommand::RequestContacts(id) => {
                 self.with_feature_transport(&id, |transport| {
                     transport.send(&crate::device_links::contacts::refresh_request())
@@ -1048,6 +1044,10 @@ impl DaemonWorker {
             f,
         );
         let Err(error) = result else {
+            if asks {
+                // PHONE-EXTRAS-3: a dozing phone is thawed now, not by the next 10 s heartbeat.
+                crate::device_links::desk_features::thaw_dozing_phone(device_id);
+            }
             return true;
         };
         match command_failure(&error) {

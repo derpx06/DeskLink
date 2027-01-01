@@ -163,7 +163,7 @@ class TerminalClient(
         /** Ended from outside (the notification's End): a held view shows it detached and does not attach it again by itself. */
         var ended = false
 
-        /** Typed after End, before the attach was answered: sent once it is, dropped if it is refused or the link goes down. */
+        /** Typed before the attach was answered: sent once it is, dropped if it is refused or the link goes down. */
         var early: ByteArrayOutputStream? = null
         val displayed get() = holders.isNotEmpty()
     }
@@ -434,13 +434,17 @@ class TerminalClient(
                     // Typing is the person asking for it back: the keys wait for the attach.
                     session.ended = false
                     session.wanted = true
-                    session.early = ByteArrayOutputStream().also { it.write(bytes, 0, bytes.size) }
                     sendAttach(session)
                     publish()
-                    return@post
                 }
-                session.early?.let { early ->
-                    if (session.awaitingAttach) early.write(bytes, 0, bytes.size) else session.early = null // refused
+                if (session.awaitingAttach && !session.attached) {
+                    val early = session.early ?: ByteArrayOutputStream().also { session.early = it }
+                    if (early.size() + bytes.size > MAX_PENDING_INPUT_BYTES) {
+                        error = "Input dropped: the computer is not keeping up"
+                        publish()
+                    } else {
+                        early.write(bytes, 0, bytes.size)
+                    }
                     return@post
                 }
             }
@@ -467,7 +471,8 @@ class TerminalClient(
      * typed keys. Keystrokes use [sendInput] and are never gated.
      */
     private fun sendReply(id: String, bytes: ByteArray) = post {
-        if (sessions[id]?.info?.deskWindow != true) sendInput(id, bytes)
+        val session = sessions[id]
+        if (session?.attached == true && session.info?.deskWindow != true) sendInput(id, bytes)
     }
 
     /** Stops the client's thread. Called when its device is unpaired or the coordinator closes. */
@@ -722,6 +727,7 @@ class TerminalClient(
     private fun sendAttach(session: Session) {
         session.nextOffset = session.nextOffset ?: 0L
         session.awaitingAttach = true
+        session.early = null // what an earlier attach, refused since, left behind
         session.inSnapshot = false
         val sink = sinks[session.id]
         sink?.setReplaying(true)

@@ -4,8 +4,8 @@
              xmlns:theme="using:DeskLink.Theme"
              xmlns:model="using:DeskLink.Model"
              xmlns:views="using:DeskLink.Views">
-    <StackPanel Spacing="14">
-        <Border Style="{StaticResource DlCard}" Padding="20,14">
+    <StackPanel Spacing="16">
+        <Border Style="{StaticResource DlCard}" Padding="16,14">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" RowDefinitions="Auto,Auto">
                 <StackPanel VerticalAlignment="Center" Spacing="2">
                     <TextBlock Text="Share the clipboard" Style="{StaticResource DlStrong}" />

@@ -97,7 +97,7 @@ pub(crate) fn is_typing(keyval: Key, state: gdk::ModifierType, focus_on_button: 
             | gdk::ModifierType::SUPER_MASK,
     );
     match keyval {
-        Key::BackSpace | Key::Delete | Key::Return | Key::KP_Enter => true,
+        Key::BackSpace | Key::Delete | Key::KP_Delete | Key::Return | Key::KP_Enter => true,
         _ => {
             !shortcut
                 && crate::device_links::special_keys::map_gdk_key_to_special(keyval) == 0
@@ -1031,7 +1031,7 @@ pub fn show_remote_control_dialog(
             });
         }
         let device = Rc::clone(&device);
-        keys.connect_key_pressed(move |controller, keyval, _, state| {
+        keys.connect_key_pressed(move |controller, keyval, keycode, state| {
             // This window's own: full screen on F11, Esc leaves it (Esc is
             // the phone's only when the window is not full screen).
             if let Some(window) = controller
@@ -1047,6 +1047,15 @@ pub fn show_remote_control_dialog(
                     return glib::Propagation::Stop;
                 }
             }
+            let keyval = shortcut_key(keyval, state, || {
+                let display = controller.widget().map(|widget| widget.display());
+                display
+                    .and_then(|display| display.map_keycode(keycode))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|(at, key)| (at.level(), key))
+                    .collect()
+            });
             if !remote_control_lease_active(device.as_str()) {
                 let focus_on_button = controller
                     .widget()
@@ -1297,7 +1306,7 @@ impl StageTitle {
     }
 
     fn set_subtitle(&self, text: &str) {
-        self.line.set_label(&text.to_uppercase());
+        self.line.set_label(text);
         self.line.set_visible(!text.is_empty());
     }
 
@@ -1328,7 +1337,37 @@ fn phone_status_line(
 fn is_paste(keyval: Key, state: gdk::ModifierType) -> bool {
     let ctrl = state.contains(gdk::ModifierType::CONTROL_MASK);
     let shift = state.contains(gdk::ModifierType::SHIFT_MASK);
-    (ctrl && !shift && matches!(keyval, Key::v | Key::V)) || (shift && keyval == Key::Insert)
+    (ctrl && !shift && matches!(keyval, Key::v | Key::V))
+        || (shift && matches!(keyval, Key::Insert | Key::KP_Insert))
+}
+
+/// The key a shortcut means: in a layout without Latin letters (Cyrillic,
+/// Greek) Ctrl+C arrives as `с`, so the same key's letter in another of the
+/// person's layouts is taken, as toolkits do. `same_key` gives what the key
+/// types in each layout, with its level.
+fn shortcut_key(
+    keyval: Key,
+    state: gdk::ModifierType,
+    same_key: impl FnOnce() -> Vec<(i32, Key)>,
+) -> Key {
+    let shortcut = state.intersects(
+        gdk::ModifierType::CONTROL_MASK
+            | gdk::ModifierType::ALT_MASK
+            | gdk::ModifierType::SUPER_MASK,
+    );
+    let Some(typed) = keyval.to_unicode().filter(|c| shortcut && !c.is_ascii()) else {
+        return keyval;
+    };
+    same_key()
+        .into_iter()
+        .find(|(level, key)| *level == 0 && key.to_unicode().is_some_and(|c| c.is_ascii_graphic()))
+        .map_or(keyval, |(_, key)| {
+            if typed.is_uppercase() {
+                key.to_upper()
+            } else {
+                key
+            }
+        })
 }
 
 /// One key for the phone's focused field (`AccessibilityTyping` there): a
@@ -2157,6 +2196,42 @@ mod tests {
         assert_eq!(waits, [2, 4, 8, 16, 30, 30, 30, 30]);
     }
 
+    /// Ctrl+С typed in a Russian layout is Ctrl+C; without a shortcut, or with
+    /// no Latin layout to look in, the key stays what it is.
+    #[test]
+    fn a_shortcut_in_a_layout_without_latin_letters_is_the_latin_one() {
+        use gdk::ModifierType as M;
+        let layouts = |latin: Key, latin_shifted: Key| {
+            move || {
+                vec![
+                    (0, Key::Cyrillic_es),
+                    (1, Key::Cyrillic_ES),
+                    (1, latin_shifted),
+                    (0, latin),
+                ]
+            }
+        };
+        let c = layouts(Key::c, Key::C);
+        assert_eq!(shortcut_key(Key::Cyrillic_es, M::CONTROL_MASK, c), Key::c);
+        let c = layouts(Key::c, Key::C);
+        assert_eq!(
+            shortcut_key(Key::Cyrillic_ES, M::CONTROL_MASK | M::SHIFT_MASK, c),
+            Key::C
+        );
+        let paste = shortcut_key(Key::Cyrillic_em, M::CONTROL_MASK, || vec![(0, Key::v)]);
+        assert!(is_paste(paste, M::CONTROL_MASK));
+        let c = layouts(Key::c, Key::C);
+        assert_eq!(
+            shortcut_key(Key::Cyrillic_es, M::empty(), c),
+            Key::Cyrillic_es
+        );
+        let only = || vec![(0, Key::Cyrillic_es)];
+        assert_eq!(
+            shortcut_key(Key::Cyrillic_es, M::CONTROL_MASK, only),
+            Key::Cyrillic_es
+        );
+    }
+
     /// Letters, Backspace, Enter, arrows and non-ASCII reach the phone; a lone
     /// modifier does not; Ctrl+V and Shift+Insert paste the computer's clipboard.
     #[test]
@@ -2177,6 +2252,7 @@ mod tests {
         assert_eq!(key(Key::Shift_L, gdk::ModifierType::SHIFT_MASK), None);
         assert!(is_paste(Key::v, gdk::ModifierType::CONTROL_MASK));
         assert!(is_paste(Key::Insert, gdk::ModifierType::SHIFT_MASK));
+        assert!(is_paste(Key::KP_Insert, gdk::ModifierType::SHIFT_MASK));
         assert!(!is_paste(Key::v, none));
         assert_eq!(
             paste_payload("héllo\nworld").unwrap()["key"],

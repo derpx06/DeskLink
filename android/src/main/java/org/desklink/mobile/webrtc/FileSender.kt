@@ -163,6 +163,8 @@ class FileSender(
                 // Ends the transfer if the source changed while its prefix was being checked.
                 if (!restartAt(requireNotNull(message.resumeBlock), requireNotNull(message.prefixSha256), pass)) return
                 state = State.STREAMING
+                // The receiver answered from where it is, not held: a pause that crossed the offer is over (one that still holds comes after this).
+                peerPaused = null
                 touch()
                 openLane(message.lane)
                 pump()
@@ -252,13 +254,18 @@ class FileSender(
 
     private fun rewindTo(index: Int) {
         while (hashes.size > index) hashes.removeAt(hashes.size - 1)
+        moveTo(index)
+        if (ackedBlocks > index) ackedBlocks = index
+    }
+
+    /** The next frame is the first of block [index]. */
+    private fun moveTo(index: Int) {
         cursor = index
         block = null
         blockHash = null
         emitted = 0
         runCatching { stream?.close() }
         stream = null
-        if (ackedBlocks > index) ackedBlocks = index
     }
 
     // ---------------------------------------------------------------- lanes (W18)
@@ -309,7 +316,15 @@ class FileSender(
      */
     private fun onLaneNack(blockIndex: Int, nackPass: Int) {
         if (nackPass != pass || state == State.OFFERED) return
-        val lane = laneOut ?: return // our own switch, answered: the stream already carries on (duplicates are skipped by the receiver)
+        val lane = laneOut
+        if (lane == null) {
+            // Our own switch, answered: the receiver has verified more than we saw acknowledged, and none of that needs to go again.
+            if (state != State.STREAMING || blockIndex !in ackedBlocks + 1..hashes.size) return
+            if (blockIndex > cursor) moveTo(blockIndex)
+            ackedBlocks = blockIndex
+            touch()
+            return pump()
+        }
         runCatching { lane.close() }
         laneOut = null
         noteLaneFailure()
@@ -395,7 +410,9 @@ class FileSender(
     }
 
     private fun switchToWebRtc(from: Int) {
-        rewindTo(from)
+        // The hashes stay: the receiver may answer that it verified blocks we saw no acknowledgement of ([onLaneNack]).
+        moveTo(from)
+        ackedBlocks = from
         pass = (pass + 1) and 0xff
         if (state == State.AWAITING_COMPLETE) state = State.STREAMING
         send(control(WebRtcFileAction.LANE).copy(lane = FileLaneSpec(kind = FileLaneSpec.WEBRTC, startBlock = from, pass = pass)))
@@ -404,7 +421,8 @@ class FileSender(
     }
 
     private fun onAck(index: Int, sha: String) {
-        if (state == State.OFFERED || index !in 0 until hashes.size || index + 1 <= ackedBlocks) return
+        // [cursor]: a block not sent (yet, or not again since a lane failed) is not acknowledged.
+        if (state == State.OFFERED || index !in 0 until cursor || index + 1 <= ackedBlocks) return
         if (!sha.equals(hashes[index].toHex(), ignoreCase = true)) {
             // The receiver verified a block that is not the one we read: read and send it again under the next pass.
             if (++rewinds > FileV2.MAX_REWINDS) {

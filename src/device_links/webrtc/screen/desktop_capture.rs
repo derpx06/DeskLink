@@ -9,6 +9,7 @@
 
 use super::*;
 use crate::device_links::webrtc::desk_screen::{DesktopSource, Frames};
+use std::time::{Duration, Instant};
 
 /// What must stay open for as long as the source runs.
 pub(crate) type Held = Option<Box<dyn std::any::Any + Send>>;
@@ -28,6 +29,7 @@ pub(crate) struct DesktopScreenCapture {
     frames: Arc<AtomicU64>,
     payload_type: u32,
     _held: Held,
+    by_gpu: Option<ByGpu>,
     /// Stops the adaptive bitrate controller; see [`spawn_bitrate_controller`].
     rate_control_stop: Arc<AtomicBool>,
     /// S3: the phone is on the local network; set after the attach.
@@ -35,6 +37,113 @@ pub(crate) struct DesktopScreenCapture {
     pace: Arc<super::pace::Pace>,
     #[cfg_attr(not(test), allow(dead_code))]
     chain_stats: ChainStats,
+}
+
+/// The graphics chip here could not do [`colours_by_gpu`]: the processor does it from now on.
+static GPU_REFUSED: AtomicBool = AtomicBool::new(false);
+
+/// A share whose colours the graphics chip converts: what went into that, and what came out.
+#[derive(Clone, Default)]
+struct ByGpu(Arc<(AtomicBool, AtomicBool)>);
+
+impl ByGpu {
+    fn watch(&self, source: &gst::Element, converted: &gst::Element) {
+        let seen = |element: &gst::Element, out: bool| {
+            let this = self.clone();
+            if let Some(pad) = element.static_pad("src") {
+                pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+                    let (went_in, came_out) = &*this.0;
+                    (if out { came_out } else { went_in }).store(true, Ordering::Relaxed);
+                    gst::PadProbeReturn::Remove
+                });
+            }
+        };
+        seen(source, false);
+        seen(converted, true);
+    }
+
+    /// Pictures went in and none came out. (A share ended before its first picture says nothing.)
+    fn refused(&self) -> bool {
+        self.0 .0.load(Ordering::Relaxed) && !self.0 .1.load(Ordering::Relaxed)
+    }
+}
+
+/// Windows' capture is a picture on the graphics chip. Converted there it is copied out as 1.5 bytes a pixel instead of
+/// 4, which on a 2560x1600 laptop was most of a frame's time. Scaling stays with the processor: its Lanczos keeps text
+/// sharper. `None` without the elements.
+fn colours_by_gpu(fps: i32) -> Option<[gst::Element; 4]> {
+    let make = |name: &str| gst::ElementFactory::make(name).build().ok();
+    let on_gpu = |format: Option<&str>| {
+        let caps = gst::Caps::builder("video/x-raw")
+            .features(["memory:D3D11Memory"])
+            .field("framerate", gst::Fraction::new(fps, 1));
+        let caps = match format {
+            Some(format) => caps.field("format", format).build(),
+            None => caps.build(),
+        };
+        gst::ElementFactory::make("capsfilter")
+            .property("caps", caps)
+            .build()
+            .ok()
+    };
+    Some([
+        on_gpu(None)?,
+        make("d3d11convert")?,
+        on_gpu(Some("I420"))?,
+        make("d3d11download")?,
+    ])
+}
+
+/// Which pictures of a screen that is captured at a fixed rate are worth sending.
+#[derive(Default)]
+pub(super) struct Repeats {
+    same: u32,
+    sent: Option<Instant>,
+}
+
+impl Repeats {
+    /// The first few of a screen that stopped changing still go out, and then a few a second: they are what makes it sharp.
+    pub(super) fn wants(&mut self, same: bool, now: Instant) -> bool {
+        self.same = if same { self.same + 1 } else { 0 };
+        let wanted = self.same <= 10
+            || self
+                .sent
+                .is_none_or(|sent| now - sent >= Duration::from_millis(200));
+        if wanted {
+            self.sent = Some(now);
+        }
+        wanted
+    }
+}
+
+/// Windows' capture hands over the same picture 60 times a second while nothing moves; each was scaled and encoded.
+fn skip_repeats(element: &gst::Element) {
+    let Some(pad) = element.static_pad("src") else {
+        return;
+    };
+    let mut repeats = Repeats::default();
+    let mut last: Option<gst::Buffer> = None;
+    let state = Mutex::new(move |buffer: &gst::Buffer| {
+        let same = last.as_ref().is_some_and(|last| {
+            matches!((last.map_readable(), buffer.map_readable()),
+                (Ok(last), Ok(new)) if last.as_slice() == new.as_slice())
+        });
+        if !same {
+            last = Some(buffer.clone());
+        }
+        repeats.wants(same, Instant::now())
+    });
+    pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+        let wanted = match (&info.data, state.lock()) {
+            (Some(gst::PadProbeData::Buffer(buffer)), Ok(mut state)) => state(buffer),
+            _ => true,
+        };
+        if wanted {
+            gst::PadProbeReturn::Ok
+        } else {
+            gst::PadProbeReturn::Drop
+        }
+    });
 }
 
 /// What the capture is asked for, before scaling and converting.
@@ -129,6 +238,7 @@ impl DesktopScreenCapture {
             return Err("The desktop portal returned invalid screen stream metadata".to_string());
         }
         let request = request.served(width, height);
+        let frames = Arc::new(AtomicU64::new(0));
         let (scale, convert, rate, filter, queue, encoder, payloader) =
             encoder_chain(width, height, request)?;
         let size_filter = filter.clone();
@@ -146,16 +256,30 @@ impl DesktopScreenCapture {
             .map_err(|error| format!("DeskLink screen capture needs capsfilter: {error}"))?;
         // Scale before converting: colour conversion then runs on the small
         // frame, not the full-resolution one.
-        let mut elements = vec![source, system_memory];
+        let mut elements = vec![source];
+        let by_gpu = capture.as_deref() == Some("d3d11screencapturesrc")
+            && !GPU_REFUSED.load(Ordering::Relaxed);
+        let by_gpu = by_gpu.then(|| colours_by_gpu(request.fps)).flatten();
+        let by_gpu_seen = by_gpu.as_ref().map(|chain| {
+            let seen = ByGpu::default();
+            seen.watch(&elements[0], &chain[3]);
+            seen
+        });
+        elements.extend(by_gpu.into_iter().flatten());
+        if capture.as_deref() == Some("d3d11screencapturesrc") {
+            skip_repeats(&system_memory);
+        }
+        elements.push(system_memory);
         // The capture says how its picture must be turned (PipeWire's video
         // transform, which `pipewiresrc` turns into an `image-orientation`
         // tag); nothing downstream read it, so a rotated or flipped output was
         // encoded as it came and the phone showed it upside down.
         elements.extend(orientation_filter());
         elements.extend([
+            // First: a frame that is dropped anyway is not scaled and converted before.
+            rate.clone(),
             scale,
             convert,
-            rate.clone(),
             filter,
             queue.clone(),
             encoder.clone(),
@@ -164,7 +288,6 @@ impl DesktopScreenCapture {
         pipeline
             .add_many(elements.iter())
             .map_err(|error| format!("Could not add DeskLink screen encoder chain: {error}"))?;
-        let frames = Arc::new(AtomicU64::new(0));
         let chain_stats = ChainStats::default();
         let queue_sink = queue.static_pad("sink");
         let pace = Arc::new(super::pace::Pace::default());
@@ -306,6 +429,7 @@ impl DesktopScreenCapture {
                 sink_pad,
                 frames,
                 payload_type,
+                by_gpu: by_gpu_seen,
                 _held: held,
             }),
             Err(error) => {
@@ -348,6 +472,9 @@ impl DesktopScreenCapture {
     /// logs a CRITICAL and leaves that chain half-built. The next share finds
     /// this pad again.
     pub(crate) fn detach(&self) {
+        if self.by_gpu.as_ref().is_some_and(ByGpu::refused) {
+            GPU_REFUSED.store(true, Ordering::Relaxed);
+        }
         if let Some(payloader_src) = self
             .elements
             .last()

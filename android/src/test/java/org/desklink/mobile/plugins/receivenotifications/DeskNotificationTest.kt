@@ -43,6 +43,17 @@ class DeskNotificationTest {
         assertTrue(DeskNotification.parse(packet("id" to "desk:1", "isCancel" to true))!!.cancel)
     }
 
+    /** A reconnect re-sends everything the desk shows: counted, the 61st and after were lost. */
+    @Test
+    fun onlyNewOnesCountAgainstTheLimit() {
+        val note = DeskNotification.parse(packet("id" to "desk:1", "title" to "Hi"))!!
+        val posted = listOf("deskA/desk:1")
+        assertTrue(DeskNotification.counts(note, "deskA", emptyList()))
+        assertEquals(false, DeskNotification.counts(note, "deskA", posted))
+        assertTrue("another desk's", DeskNotification.counts(note, "deskB", posted))
+        assertEquals(false, DeskNotification.counts(note.copy(silent = true), "deskA", emptyList()))
+    }
+
     @Test
     fun aSnapshotDropsOnlyThatDesksMissingOnes() {
         val posted = listOf("deskA/desk:1", "deskA/desk:2", "deskB/desk:1", "other")

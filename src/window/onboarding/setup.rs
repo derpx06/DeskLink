@@ -69,7 +69,7 @@ impl SetupView {
             .hexpand(true)
             .css_classes(["ob-setup-right"])
             .build();
-        right.append(&label("SETUP · THIS COMPUTER", &["dl-micro"]));
+        right.append(&label("Setup · this computer", &["dl-micro"]));
         let body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(12)

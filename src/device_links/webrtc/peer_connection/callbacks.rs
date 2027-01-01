@@ -256,6 +256,7 @@ pub(super) fn install_data_channel(
             };
             while let Some(text) = held.next(channel.property::<u64>("buffered-amount")) {
                 if channel.send_string_full(Some(&text)).is_err() {
+                    held.put_back(text);
                     break;
                 }
             }
@@ -273,6 +274,7 @@ pub(super) fn install_data_channel(
     };
     let message_events = events.clone();
     let message_backlog = Arc::clone(&backlog);
+    let overflow_told = AtomicBool::new(false);
     channel.connect_on_message_string(move |_, data| {
         // File data is binary frames only; text on it is not a file message.
         if channel_kind == WebRtcChannel::FileData {
@@ -295,7 +297,14 @@ pub(super) fn install_data_channel(
             )));
             return;
         }
-        let Some(credit) = take_credit(&message_backlog, data.len(), max_backlog) else {
+        let Some(credit) = admit(
+            channel_kind,
+            &message_backlog,
+            data.len(),
+            max_backlog,
+            &overflow_told,
+            &message_events,
+        ) else {
             return;
         };
         let _ = message_events.send(PeerEvent::Envelope {

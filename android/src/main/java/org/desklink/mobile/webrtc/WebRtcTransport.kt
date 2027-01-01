@@ -431,7 +431,8 @@ class WebRtcTransport(
                     require(envelope.channel == label) {
                         "WebRTC envelope channel does not match its data channel"
                     }
-                    envelope.validate(
+                    // The payload is decoded and checked once, by whoever takes the message.
+                    envelope.requireBoundTo(
                         wireBinding.peerDeviceId,
                         wireBinding.sessionId,
                         wireBinding.generation,

@@ -253,12 +253,22 @@ pub(crate) fn dial_refusal(number: &str) -> Option<&'static str> {
 }
 
 /// Whether `number` looks like a premium-rate line, so the confirmation says
-/// so (900/0900/1900/976 prefixes and UK 09 numbers); still allowed.
+/// so; still allowed. Only what no Indian mobile can be: those are ten digits
+/// from 6 to 9, often with a 0 in front, which is how the UK's 09 numbers and
+/// a bare 900 or 976 look too, so these are known only by their country code.
 pub(crate) fn looks_premium(number: &str) -> bool {
-    let n = number.trim_start_matches('+');
-    ["900", "0900", "1900", "976", "1976", "44909", "09"]
+    let international = number
+        .strip_prefix('+')
+        .or_else(|| number.strip_prefix("00"));
+    if let Some(n) = international {
+        return ["1900", "1976", "449", "49900", "41900", "31900"]
+            .iter()
+            .any(|prefix| n.starts_with(prefix));
+    }
+    ["1900", "1976", "449"]
         .iter()
-        .any(|prefix| n.starts_with(prefix))
+        .any(|prefix| number.starts_with(prefix))
+        || (number.starts_with("0900") && number.len() != 11)
 }
 
 /// What a ringing call's notification says: (title, body). While this
@@ -304,6 +314,8 @@ fn percent_decode(text: &str) -> Option<String> {
 #[derive(Debug, Default)]
 pub(crate) struct MediaHold {
     in_call: BTreeSet<String>,
+    /// Phones whose link was lost in a call: the call may still be going on.
+    lost: BTreeSet<String>,
     paused: Vec<String>,
 }
 
@@ -327,7 +339,9 @@ impl MediaHold {
     }
 
     pub(crate) fn update(&mut self, device_id: &str, in_call: bool) -> HoldStep {
-        let before = !self.in_call.is_empty();
+        // Back from a lost link without the call it had: it ended meanwhile.
+        let was_lost = self.lost.remove(device_id);
+        let before = was_lost && !in_call || !self.in_call.is_empty();
         if in_call {
             self.in_call.insert(device_id.to_string());
         } else {
@@ -337,6 +351,15 @@ impl MediaHold {
             (false, true) => HoldStep::Pause,
             (true, false) => HoldStep::Resume,
             _ => HoldStep::Nothing,
+        }
+    }
+
+    /// `device_id`'s link is gone. No longer counted as in a call (it may
+    /// never come back), but nothing plays again for it yet either: the
+    /// person may still be talking.
+    pub(crate) fn phone_lost(&mut self, device_id: &str) {
+        if self.in_call.remove(device_id) {
+            self.lost.insert(device_id.to_string());
         }
     }
 
@@ -411,6 +434,13 @@ pub(crate) fn hold_media(device_id: &str, in_call: bool) {
             HoldStep::Nothing => {}
         }
     });
+}
+
+/// `device_id`'s link was lost in a call: see [`MediaHold::phone_lost`].
+pub(crate) fn phone_lost(device_id: &str) {
+    if let Some(hold) = HOLD.lock().ok().as_deref_mut().and_then(Option::as_mut) {
+        hold.phone_lost(device_id);
+    }
 }
 
 /// Phones whose calls were on this computer when last looked at: the phone's
@@ -584,10 +614,37 @@ mod tests {
         ] {
             assert!(dial_refusal(n).is_none(), "{n}");
         }
-        assert!(looks_premium("0900123456") && looks_premium("+1900555"));
-        assert!(!looks_premium("5551234"));
         let error = NetworkPacket::new("x");
         assert!(error.get_str("error").is_none());
+    }
+
+    #[test]
+    fn premium_numbers_are_flagged_and_indian_mobiles_never() {
+        for n in [
+            "0900123456",
+            "+1900555",
+            "19005550100",
+            "+19765550100",
+            "+449091234567",
+            "00449091234567",
+            "+499001234567",
+        ] {
+            assert!(looks_premium(n), "{n}");
+        }
+        for n in [
+            "5551234",
+            "9001234567",
+            "09001234567",
+            "+919001234567",
+            "00919001234567",
+            "9761234567",
+            "09761234567",
+            "09876543210",
+            "+919761234567",
+            "919001234567",
+        ] {
+            assert!(!looks_premium(n), "{n}");
+        }
     }
 
     #[test]
@@ -825,6 +882,41 @@ mod tests {
         assert_eq!(hold.update("a", true), HoldStep::Pause);
         assert_eq!(hold.update("a", false), HoldStep::Resume);
         assert!(hold.take_paused().is_empty());
+    }
+
+    /// A Wi-Fi blip in a call: the music stays paused until the call ends,
+    /// and is played again once.
+    #[test]
+    fn a_link_lost_in_a_call_does_not_play_the_music_again() {
+        let players = vec!["org.mpris.MediaPlayer2.spotify".to_string()];
+        let mut hold = MediaHold::default();
+        assert_eq!(hold.update("a", true), HoldStep::Pause);
+        hold.record(players.clone());
+        hold.phone_lost("a");
+        assert!(!hold.holds("a"));
+        // Another phone saying it has no call ends nothing.
+        assert_eq!(hold.update("b", false), HoldStep::Nothing);
+        // Back, still in the call: nothing plays, so nothing new is recorded.
+        assert_eq!(hold.update("a", true), HoldStep::Pause);
+        hold.record(Vec::new());
+        assert_eq!(hold.update("a", false), HoldStep::Resume);
+        assert_eq!(hold.take_paused(), players);
+        assert_eq!(hold.update("a", false), HoldStep::Nothing);
+
+        // The call ended while the link was down: resumed when it is back.
+        assert_eq!(hold.update("a", true), HoldStep::Pause);
+        hold.record(players.clone());
+        hold.phone_lost("a");
+        assert_eq!(hold.update("a", false), HoldStep::Resume);
+        assert_eq!(hold.take_paused(), players);
+
+        // It never comes back: the next phone's call ends with the music on.
+        assert_eq!(hold.update("a", true), HoldStep::Pause);
+        hold.record(players.clone());
+        hold.phone_lost("a");
+        assert_eq!(hold.update("b", true), HoldStep::Pause);
+        assert_eq!(hold.update("b", false), HoldStep::Resume);
+        assert_eq!(hold.take_paused(), players);
     }
 
     #[test]

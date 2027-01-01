@@ -74,7 +74,16 @@ public sealed partial class ContactsPage : Page, ITakesOne
                 Draw();
             }
         }
-        catch (EngineException e) { Log.Write(e.Message); }
+        catch (EngineException e)
+        {
+            Log.Write(e.Message);
+            // Whatever is asked for next is read, also what was read before.
+            mark = "";
+            Panes.Visibility = Visibility.Collapsed;
+            Empty.Visibility = Visibility.Visible;
+            Empty.Say("The contacts could not be read", e.Message, "Try again", Read);
+            return;
+        }
         finally { reading = false; }
         if (asked is { } thing && IsLoaded) Take(thing);
     }
@@ -195,7 +204,7 @@ public sealed partial class ContactsPage : Page, ITakesOne
         var small = e.NewSize.Width < RoomForBoth;
         if (small == narrow && e.PreviousSize.Width > 0) return;
         narrow = small;
-        Body.Padding = small ? new(24, 20, 24, 20) : new(44, 28, 44, 28);
+        Body.Padding = small ? new(24, 20, 24, 20) : new(44, 28, 44, 40);
         (Heading.FontSize, Heading.LineHeight) = small ? (48, 52) : (64, 68);
         Arrange();
     }

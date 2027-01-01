@@ -11,6 +11,11 @@
 //! answer from one source that merely repeats the other within
 //! [`CROSS_SOURCE_ECHO`] is not sent twice.
 //!
+//! The keyboard comes up only for a tap in a text field ([`Keyboard`]): one that
+//! focuses it, or one inside the field that has focus already. A field an app
+//! focuses by itself, and a click beside a field that keeps its focus (a
+//! toolbar, a picture, the dock), leave the phone alone.
+//!
 //! GNOME keeps accessibility events off until a client asks
 //! (`org.a11y.Status.IsEnabled`, stored as the `toolkit-accessibility`
 //! setting). DeskLink turns it on while it watches and while a phone holds a
@@ -21,7 +26,7 @@
 //! so one already open when it turned on is told about in a one-time hint.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -44,6 +49,9 @@ const STATE_EDITABLE: u32 = 7;
 /// AT-SPI names matched, so the phone keyboard never came up for them.
 const TYPING_ROLES: [u32; 7] = [40, 52, 60, 61, 77, 79, 94];
 
+/// `ATSPI_ROLE_TERMINAL`.
+const TERMINAL: u32 = 60;
+
 /// Does an element with this role and state take typing? A terminal does,
 /// though it reports itself as not "editable".
 pub(crate) fn takes_typing(role: u32, state_low_word: u32) -> bool {
@@ -53,7 +61,7 @@ pub(crate) fn takes_typing(role: u32, state_low_word: u32) -> bool {
 /// Watches until dropped.
 pub(crate) struct TextFocusWatcher {
     stop: Arc<AtomicBool>,
-    clicked: Arc<AtomicBool>,
+    clicked: Arc<Mutex<Option<Click>>>,
     thread: Option<thread::JoinHandle<()>>,
 }
 
@@ -62,7 +70,7 @@ impl TextFocusWatcher {
     /// input. Failures (no accessibility bus) are logged, never fatal.
     pub(crate) fn start(on_change: impl Fn(bool) + Send + 'static) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
-        let clicked = Arc::new(AtomicBool::new(false));
+        let clicked = Arc::new(Mutex::new(None));
         let (flag, click) = (Arc::clone(&stop), Arc::clone(&clicked));
         let thread = thread::Builder::new()
             .name("desklink-text-focus".into())
@@ -79,12 +87,17 @@ impl TextFocusWatcher {
         }
     }
 
-    /// The phone clicked on the desktop. A click into the text field that
-    /// already has focus moves no focus, so AT-SPI sends nothing: the field
-    /// is told again (see [`repeat_after_click`]), and the keyboard the
-    /// person put away comes back the way a phone's own field brings it.
-    pub(crate) fn clicked(&self) {
-        self.clicked.store(true, Ordering::Release);
+    /// The phone clicked on the desktop, at `spot`. A click into the text
+    /// field that already has focus moves no focus, so AT-SPI sends nothing:
+    /// the field is told again (see [`repeat_after_click`]), and the keyboard
+    /// the person put away comes back the way a phone's own field brings it.
+    pub(crate) fn clicked(&self, spot: (f64, f64)) {
+        if let Ok(mut clicked) = self.clicked.lock() {
+            *clicked = Some(Click {
+                at: std::time::Instant::now(),
+                spot,
+            });
+        }
     }
 }
 
@@ -94,6 +107,108 @@ impl Drop for TextFocusWatcher {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+    }
+}
+
+/// A click the phone made: when, and where on the shared screen.
+#[derive(Clone, Copy)]
+pub(crate) struct Click {
+    at: std::time::Instant,
+    spot: (f64, f64),
+}
+
+/// The text field with focus, as far as it is known.
+struct Field {
+    seen: std::time::Instant,
+    /// A place that is inside it: where it was tapped.
+    spot: Option<(f64, f64)>,
+    /// Its width and height. Where it is, no Wayland app can say.
+    size: Option<(f64, f64)>,
+    terminal: bool,
+}
+
+/// How soon after a click a focus change is the click's doing.
+const AFTER_CLICK: Duration = Duration::from_millis(800);
+/// A keyboard that went down while the person typed (Enter opened the next page of a form) comes back for a field
+/// focused within this.
+const BACK_WITHIN: Duration = Duration::from_secs(10);
+
+/// Whether the phone's keyboard should be up: only ever raised by a tap in a text field.
+#[derive(Default)]
+struct Keyboard {
+    up: bool,
+    lost: Option<std::time::Instant>,
+    click: Option<Click>,
+    field: Option<Field>,
+}
+
+impl Keyboard {
+    fn tapped(&self, now: std::time::Instant) -> Option<Click> {
+        self.click
+            .filter(|click| now.saturating_duration_since(click.at) <= AFTER_CLICK)
+    }
+
+    /// A text field took focus. Both sources see one field: what is known of it is kept.
+    fn field(&mut self, about: Option<((f64, f64), bool)>, now: std::time::Instant) {
+        if about.is_none()
+            && self
+                .field
+                .as_ref()
+                .is_some_and(|field| now.saturating_duration_since(field.seen) < CROSS_SOURCE_ECHO)
+        {
+            return;
+        }
+        self.field = Some(Field {
+            seen: now,
+            spot: self.tapped(now).map(|click| click.spot),
+            size: about
+                .map(|(size, _)| size)
+                .filter(|(w, h)| *w > 0.0 && *h > 0.0),
+            terminal: about.is_some_and(|(_, terminal)| terminal),
+        });
+    }
+
+    /// Focus moved onto (`typing`) or off a text field: what the phone is told, if anything.
+    fn focus(&mut self, typing: bool, now: std::time::Instant) -> Option<bool> {
+        let tapped = self.tapped(now).is_some();
+        if !typing {
+            self.lost = (self.up && !tapped).then_some(now);
+            self.up = false;
+            return Some(false);
+        }
+        let back = self
+            .lost
+            .take()
+            .is_some_and(|at| now.saturating_duration_since(at) <= BACK_WITHIN);
+        if !tapped && !back {
+            return None;
+        }
+        self.up = true;
+        Some(true)
+    }
+
+    /// A click that moved no focus, with a text field focused: was it made in that field?
+    fn in_field(&mut self, click: Click, caret_moved: bool) -> bool {
+        let Some(field) = &mut self.field else {
+            return caret_moved;
+        };
+        let near = field.spot.is_none_or(|spot| {
+            let (w, h) = field.size.unwrap_or((240.0, 24.0));
+            // A terminal is one big field. Beside a big text there may be buttons: its caret tells the rest.
+            let (w, h) = if field.terminal {
+                (w, h)
+            } else {
+                (w * 0.75, (h * 0.75).min(60.0))
+            };
+            (click.spot.0 - spot.0).abs() <= w && (click.spot.1 - spot.1).abs() <= h
+        });
+        // A terminal's caret moves by itself, with every line printed.
+        let inside = near || (caret_moved && !field.terminal);
+        if inside {
+            field.spot = Some(click.spot);
+            self.up = true;
+        }
+        inside
     }
 }
 
@@ -304,7 +419,11 @@ fn set_accessibility(session: &gio::DBusConnection, enabled: bool) -> Result<(),
         .map_err(|error| error.to_string())
 }
 
-fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> Result<(), String> {
+fn watch(
+    stop: &AtomicBool,
+    clicked: &Mutex<Option<Click>>,
+    on_change: &dyn Fn(bool),
+) -> Result<(), String> {
     let context = glib::MainContext::new();
     context
         .with_thread_default(|| -> Result<(), String> {
@@ -325,6 +444,7 @@ fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> R
             let atspi = atspi.ok();
 
             let mut reported: Option<Reported> = None;
+            let mut keyboard = Keyboard::default();
             // An element whose query timed out, asked again shortly.
             let mut retry: Option<(String, String, u32, std::time::Instant)> = None;
             let look = |a11y: &gio::DBusConnection,
@@ -332,11 +452,15 @@ fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> R
                         path: &str,
                         tries: u32,
                         ime_live: bool,
-                        reported: &mut Option<Reported>| {
+                        reported: &mut Option<Reported>,
+                        keyboard: &mut Keyboard| {
                 let element = format!("{sender}{path}");
                 match element_takes_typing(a11y, sender, path) {
-                    Some(editable) => {
+                    Some((editable, terminal)) => {
                         let now = std::time::Instant::now();
+                        if editable {
+                            keyboard.field(Some((size_of(a11y, sender, path), terminal)), now);
+                        }
                         // With an input method live it alone says "no
                         // typing": Chrome's frame takes AT-SPI focus as a
                         // non-text element while its page field has focus.
@@ -344,7 +468,9 @@ fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> R
                             && !cross_source_echo(reported.as_ref(), false, editable, now)
                             && should_report(reported.as_ref(), &element, editable, now)
                         {
-                            on_change(editable);
+                            if let Some(up) = keyboard.focus(editable, now) {
+                                on_change(up);
+                            }
                             *reported = Some(Reported {
                                 element,
                                 sender: sender.to_string(),
@@ -365,8 +491,7 @@ fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> R
                 }
             };
             // Focus that was already somewhere when control began sends no
-            // event: a terminal focused before the phone took over never
-            // raised the keyboard. Report where it is now, then follow events.
+            // event. Known now, a tap into it raises the keyboard; by itself it does not.
             if let Some(atspi) = &atspi {
                 if let Some((sender, path)) = current_focus(&atspi.bus) {
                     retry = look(
@@ -376,16 +501,22 @@ fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> R
                         0,
                         !ime.is_empty(),
                         &mut reported,
+                        &mut keyboard,
                     );
                 }
             }
             // A click the phone made, waiting for the focus events it caused.
-            let mut click: Option<std::time::Instant> = None;
+            let mut click: Option<Click> = None;
             while !stop.load(Ordering::Acquire) {
                 while context.pending() {
                     context.iteration(false);
                 }
                 let now = std::time::Instant::now();
+                // Before the focus it caused is looked at.
+                if let Some(new) = clicked.lock().ok().and_then(|mut new| new.take()) {
+                    keyboard.click = Some(new);
+                    click = Some(new);
+                }
                 // Input method: follow it, and reconnect when it restarts.
                 if ime.iter().any(ime_focus::ImeSource::closed) {
                     ime.retain(|source| !source.closed());
@@ -403,10 +534,15 @@ fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> R
                 }
                 if let Some((editable, generation)) = ime_state.settled(now) {
                     let element = format!("input-method#{generation}");
+                    if editable {
+                        keyboard.field(None, now);
+                    }
                     if !cross_source_echo(reported.as_ref(), true, editable, now)
                         && should_report(reported.as_ref(), &element, editable, now)
                     {
-                        on_change(editable);
+                        if let Some(up) = keyboard.focus(editable, now) {
+                            on_change(up);
+                        }
                         reported = Some(Reported {
                             element,
                             sender: String::new(),
@@ -415,9 +551,6 @@ fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> R
                             at: now,
                         });
                     }
-                }
-                if clicked.swap(false, Ordering::AcqRel) {
-                    click = Some(now);
                 }
                 let atspi_event = atspi
                     .as_ref()
@@ -431,13 +564,14 @@ fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> R
                         0,
                         !ime.is_empty(),
                         &mut reported,
+                        &mut keyboard,
                     );
-                } else if let Some(at) =
-                    click.filter(|at| at.elapsed() >= CLICK_SETTLE && retry.is_none())
+                } else if let Some(made) =
+                    click.filter(|click| click.at.elapsed() >= CLICK_SETTLE && retry.is_none())
                 {
                     click = None;
                     if let Some(last) = reported.as_mut().filter(|last| {
-                        repeat_after_click(Some(last), at)
+                        repeat_after_click(Some(last), made.at)
                             && if last.sender.is_empty() {
                                 ime_state.editable()
                             } else {
@@ -447,6 +581,7 @@ fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> R
                                         != 0
                                 })
                             }
+                            && keyboard.in_field(made, ime_state.caret_moved_since(made.at))
                     }) {
                         debug_log!("[DeskLink] Text focus: clicked into {}", last.element);
                         on_change(true);
@@ -463,6 +598,7 @@ fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> R
                             tries,
                             !ime.is_empty(),
                             &mut reported,
+                            &mut keyboard,
                         );
                     } else {
                         retry = Some((sender, path, tries, at));
@@ -720,13 +856,35 @@ fn state_of(a11y: &gio::DBusConnection, sender: &str, path: &str, timeout_ms: i3
     .and_then(|words| words.first().copied())
 }
 
-/// Whether the element takes typing; `None` when it did not answer.
-fn element_takes_typing(a11y: &gio::DBusConnection, sender: &str, path: &str) -> Option<bool> {
+/// An element's width and height; zero when it does not say.
+fn size_of(a11y: &gio::DBusConnection, sender: &str, path: &str) -> (f64, f64) {
+    a11y.call_sync(
+        Some(sender),
+        path,
+        "org.a11y.atspi.Component",
+        "GetSize",
+        None,
+        None,
+        gio::DBusCallFlags::NONE,
+        300,
+        None::<&gio::Cancellable>,
+    )
+    .ok()
+    .and_then(|reply| reply.get::<(i32, i32)>())
+    .map_or((0.0, 0.0), |(w, h)| (w.into(), h.into()))
+}
+
+/// Whether the element takes typing, and is a terminal; `None` when it did not answer.
+fn element_takes_typing(
+    a11y: &gio::DBusConnection,
+    sender: &str,
+    path: &str,
+) -> Option<(bool, bool)> {
     let role = role(a11y, sender, path);
     let state = state_of(a11y, sender, path, ELEMENT_TIMEOUT_MS);
     let typing = role
         .zip(state)
-        .map(|(role, state)| takes_typing(role, state));
+        .map(|(role, state)| (takes_typing(role, state), role == TERMINAL));
     debug_log!("[DeskLink] Text focus: {sender}{path} role {role:?}, takes typing {typing:?}");
     typing
 }
@@ -779,6 +937,56 @@ mod tests {
         });
         thread::sleep(Duration::from_secs(secs));
         drop(watcher);
+    }
+
+    #[test]
+    fn only_a_tap_in_a_text_field_raises_the_keyboard() {
+        let t0 = std::time::Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let click = |ms: u64, x: f64, y: f64| Click {
+            at: at(ms),
+            spot: (x, y),
+        };
+        let mut keyboard = Keyboard::default();
+        // Control begins with a field focused, or a page focuses its search box: nothing.
+        keyboard.field(Some(((300.0, 40.0), false)), at(0));
+        assert_eq!(keyboard.focus(true, at(0)), None);
+        // A tap that focuses a field.
+        keyboard.click = Some(click(5_000, 500.0, 100.0));
+        keyboard.field(Some(((300.0, 40.0), false)), at(5_050));
+        assert_eq!(keyboard.focus(true, at(5_050)), Some(true));
+        // The field keeps its focus while other things are clicked: nothing. In the field again: up.
+        assert!(!keyboard.in_field(click(9_000, 520.0, 700.0), false));
+        assert!(!keyboard.in_field(click(9_500, 1_400.0, 100.0), false));
+        assert!(keyboard.in_field(click(10_000, 600.0, 110.0), false));
+        // Far away, but the caret went there: a long text.
+        assert!(keyboard.in_field(click(11_000, 600.0, 900.0), true));
+        // A button takes focus, and the page then focuses a field by itself: down, and it stays down.
+        keyboard.click = Some(click(20_000, 900.0, 500.0));
+        assert_eq!(keyboard.focus(false, at(20_050)), Some(false));
+        assert_eq!(keyboard.focus(true, at(22_000)), None);
+        // Enter in a form: focus is gone for a moment while the next page comes. Still typing: back up.
+        keyboard.click = Some(click(30_000, 500.0, 100.0));
+        assert_eq!(keyboard.focus(true, at(30_050)), Some(true));
+        assert_eq!(keyboard.focus(false, at(40_000)), Some(false));
+        assert_eq!(keyboard.focus(true, at(41_000)), Some(true));
+    }
+
+    #[test]
+    fn a_terminal_is_one_big_field_whose_moving_caret_says_nothing() {
+        let t0 = std::time::Instant::now();
+        let click = |x: f64, y: f64| Click {
+            at: t0,
+            spot: (x, y),
+        };
+        let mut keyboard = Keyboard::default();
+        keyboard.field(Some(((800.0, 600.0), true)), t0);
+        assert!(
+            keyboard.in_field(click(400.0, 300.0), false),
+            "the first tap"
+        );
+        assert!(keyboard.in_field(click(700.0, 650.0), false));
+        assert!(!keyboard.in_field(click(1_700.0, 650.0), true));
     }
 
     #[test]

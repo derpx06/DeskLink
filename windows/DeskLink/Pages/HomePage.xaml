@@ -72,7 +72,7 @@
                     <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:Ask">
-                            <Border Style="{StaticResource DlCard}" Background="{ThemeResource DlAccentSoftBrush}" BorderBrush="{ThemeResource DlAccentLineBrush}" Padding="20,16">
+                            <Border Style="{StaticResource DlCard}" Background="{ThemeResource DlAccentSoftBrush}" BorderBrush="{ThemeResource DlAccentLineBrush}" Padding="16,14">
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
                                     <FontIcon Glyph="&#xE8D7;" FontSize="20" Foreground="{ThemeResource DlAccentBrush}" />
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -115,7 +115,7 @@
 
                 <StackPanel x:Name="Live" Spacing="16">
                     <!-- A device using this computer now: said here as in the tray, with the way to stop it. -->
-                    <Border x:Name="Session" theme:Motion.Appear="True" Style="{StaticResource DlCard}" Padding="16,12" Visibility="Collapsed">
+                    <Border x:Name="Session" theme:Motion.Appear="True" Style="{StaticResource DlCard}" Padding="16,14" Visibility="Collapsed">
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
                             <Ellipse Width="8" Height="8" Fill="{ThemeResource DlBadBrush}" VerticalAlignment="Center" />
                             <TextBlock x:Name="SessionWords" Grid.Column="1" Style="{StaticResource DlBody}" TextWrapping="Wrap" VerticalAlignment="Center" />
@@ -211,7 +211,7 @@
                                     <TextBlock Text="Notes" Style="{StaticResource DlCardTitle}" />
                                     <HyperlinkButton x:Name="AllNotes" Grid.Column="1" Content="See all" Style="{StaticResource DlLink}" Click="SeeNotes" />
                                 </Grid>
-                                <TextBlock x:Name="NoNotes" Text="No notes yet. Start one and it shows here." Style="{StaticResource DlDim}" />
+                                <TextBlock x:Name="NoNotes" Visibility="Collapsed" Text="No notes yet. Start one and it shows here." Style="{StaticResource DlDim}" />
                                 <ItemsRepeater TabFocusNavigation="Local" x:Name="LatestNotes" Margin="-10,0">
                                     <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>

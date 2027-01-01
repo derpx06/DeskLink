@@ -1,6 +1,6 @@
 //! The media players on Windows: the same list the volume flyout shows (System Media Transport Controls).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::sync::{Mutex, OnceLock};
@@ -25,6 +25,9 @@ static CHANGED: OnceLock<Sender<()>> = OnceLock::new();
 /// Players whose changes are listened to (dropping one ends that).
 static HEARD: Mutex<Option<HashMap<String, Session>>> = Mutex::new(None);
 
+/// Players whose track details changed since their picture was read: a cover often comes after the title.
+static NEW_ART: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
 pub(crate) struct Players(Manager);
 
 fn words(error: windows::core::Error) -> String {
@@ -39,11 +42,18 @@ impl Players {
             .map_err(words)
     }
 
-    fn sessions(&self) -> windows::core::Result<Vec<Session>> {
+    /// Every player with its id: the app's, and `|2`, `|3` behind it for more players of one app.
+    fn sessions(&self) -> windows::core::Result<Vec<(String, Session)>> {
         let sessions = self.0.GetSessions()?;
-        (0..sessions.Size()?)
-            .map(|index| sessions.GetAt(index))
-            .collect()
+        let mut seen = HashMap::new();
+        let mut found = Vec::new();
+        for index in 0..sessions.Size()? {
+            let session = sessions.GetAt(index)?;
+            if let Ok(app) = session.SourceAppUserModelId() {
+                found.push((numbered(&mut seen, &app.to_string()), session));
+            }
+        }
+        Ok(found)
     }
 
     pub(crate) fn read(&self) -> Option<Vec<Player>> {
@@ -51,7 +61,6 @@ impl Players {
             .sessions()
             .ok()?
             .into_iter()
-            .filter_map(|session| Some((session.SourceAppUserModelId().ok()?.to_string(), session)))
             // DeskLink's own entry is the phone's music: never told back to a phone.
             .filter(|(app, _)| !is_ours(app))
             .collect();
@@ -74,13 +83,9 @@ impl Players {
 
     pub(crate) fn act(&self, id: &str, act: Act) -> Result<(), String> {
         let sessions = self.sessions().map_err(words)?;
-        let session = sessions
+        let (_, session) = sessions
             .into_iter()
-            .find(|session| {
-                session
-                    .SourceAppUserModelId()
-                    .is_ok_and(|app| app.to_string() == id)
-            })
+            .find(|(known, _)| known == id)
             .ok_or("That player has closed")?;
         let asked = match act {
             Act::Button("Play") => session.TryPlayAsync(),
@@ -104,6 +109,22 @@ impl Players {
             false => Err("The player did not take it".into()),
         }
     }
+}
+
+// ponytail: by Windows' order, so when the first of two closes the second takes its id.
+fn numbered(seen: &mut HashMap<String, usize>, app: &str) -> String {
+    let count = seen.entry(app.to_string()).or_insert(0);
+    *count += 1;
+    if *count == 1 {
+        app.to_string()
+    } else {
+        format!("{app}|{count}")
+    }
+}
+
+/// The app of a player's id.
+fn app_of(id: &str) -> &str {
+    id.split('|').next().unwrap_or(id)
 }
 
 fn is_ours(app: &str) -> bool {
@@ -134,7 +155,11 @@ fn listen(sessions: &[(String, Session)]) {
             tell();
             Ok(())
         }));
-        let _ = session.MediaPropertiesChanged(&TypedEventHandler::new(|_, _| {
+        let id = app.clone();
+        let _ = session.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| {
+            if let Ok(mut new) = NEW_ART.lock() {
+                new.get_or_insert_with(HashSet::new).insert(id.clone());
+            }
             tell();
             Ok(())
         }));
@@ -173,7 +198,7 @@ fn player(app: &str, session: &Session) -> windows::core::Result<Player> {
         .and_then(|picture| art_file(app, &format!("{title}|{artist}|{album}"), &picture));
     Ok(Player {
         bus_name: app.to_string(),
-        name: app_name(app),
+        name: app_name(app_of(app)),
         length_ms: (timeline.EndTime()?.Duration - timeline.StartTime()?.Duration).max(0)
             / TICKS_PER_MS,
         position_ms: position(session)? / TICKS_PER_MS,
@@ -220,7 +245,8 @@ fn name_from_id(app: &str) -> String {
     )
 }
 
-/// The player's picture as a file the shared artwork code can read. One per player, written once per track.
+/// The player's picture as a file the shared artwork code can read. One per player, read once per track and again when
+/// the player says its details changed.
 fn art_file(app: &str, track: &str, picture: &IRandomAccessStreamReference) -> Option<String> {
     static LAST: Mutex<Option<HashMap<String, (String, String)>>> = Mutex::new(None);
     let known = LAST
@@ -228,12 +254,26 @@ fn art_file(app: &str, track: &str, picture: &IRandomAccessStreamReference) -> O
         .ok()?
         .as_ref()
         .and_then(|last| last.get(app).cloned());
-    if let Some((of, url)) = known {
-        if of == track {
-            return Some(url);
-        }
+    let changed = NEW_ART
+        .lock()
+        .ok()?
+        .as_mut()
+        .is_some_and(|new| new.remove(app));
+    let same_track = known.filter(|(of, _)| of == track).map(|(_, url)| url);
+    if same_track.is_some() && !changed {
+        return same_track;
     }
-    let bytes = read_picture(picture).ok()?;
+    let Ok(bytes) = read_picture(picture) else {
+        return same_track;
+    };
+    // The same picture keeps its address, so it is not sent to the phones again.
+    let on_disk = same_track
+        .as_ref()
+        .and_then(|url| gtk::glib::filename_from_uri(url).ok())
+        .and_then(|(path, _)| std::fs::read(path).ok());
+    if on_disk.as_ref() == Some(&bytes) {
+        return same_track;
+    }
     let dir: PathBuf = gtk::glib::user_cache_dir().join("desklink").join("art");
     crate::device_links::private_fs::create_dir_all(&dir).ok()?;
     // A new name per picture: the artwork is remembered by its address.
@@ -281,6 +321,15 @@ mod tests {
             "SpotifyMusic"
         );
         assert!(is_ours("DeskLink.App") && !is_ours("Spotify.exe"));
+    }
+
+    #[test]
+    fn two_players_of_one_app_have_their_own_ids() {
+        let mut seen = HashMap::new();
+        let ids = ["Chrome", "Spotify.exe", "Chrome"].map(|app| numbered(&mut seen, app));
+        assert_eq!(ids, ["Chrome", "Spotify.exe", "Chrome|2"]);
+        assert_eq!(app_of(&ids[2]), "Chrome");
+        assert_eq!(app_of(&ids[1]), "Spotify.exe");
     }
 
     #[test]

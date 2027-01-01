@@ -44,7 +44,7 @@ object WidgetFacts {
             connection = ui.connection,
             path = device.connectionPath.shown(),
             ready = ready,
-            updateNeeded = !ready && DeviceInfo.versionsSkew(BuildConfig.VERSION_NAME, device.deviceInfo.appVersion),
+            updateNeeded = DeviceInfo.updateNeeded(ready, device.isReachable, BuildConfig.VERSION_NAME, device.deviceInfo.appVersion),
             batteryPercent = ui.batteryPercent.takeIf { ready },
             charging = ui.charging,
             rttMs = rtt[id].takeIf { ready },

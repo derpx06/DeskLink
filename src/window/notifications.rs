@@ -98,7 +98,7 @@ impl Page {
         clear.set_tooltip_text(Some(
             "Dismiss the notifications shown here, here and on the device",
         ));
-        // "FROM REALME 14 5G · 5 NEW", in mono, at the start of the line.
+        // "From realme 14 5G · 5 new", in mono, at the start of the line.
         count.set_valign(gtk::Align::Center);
         count.set_xalign(0.0);
         count.set_css_classes(&["dl-micro"]);
@@ -373,7 +373,7 @@ impl Page {
         if !shown {
             self.empty.root.set_visible(false);
             self.count
-                .set_label(&hidden_words(device.notifications.len()).to_uppercase());
+                .set_label(&hidden_words(device.notifications.len()));
             self.clear.set_sensitive(false);
             return;
         }
@@ -410,8 +410,7 @@ impl Page {
                 1,
             );
         }
-        self.count
-            .set_label(&format!("{from}{count}").to_uppercase());
+        self.count.set_label(&format!("{from}{count}"));
         // Do not disturb, as the desktop has it (nothing where it has none).
         let quiet = crate::device_links::dnd::desk_state();
         self.dnd.set_visible(quiet.is_some());
@@ -2208,7 +2207,7 @@ mod tests {
             };
             page.update(&window, &daemon, &device);
             assert_eq!(order(&page), ["Signal · 3", "card", "card", "card", "card"]);
-            assert_eq!(page.count.label(), "FROM PIXEL 9 · 4 NEW");
+            assert_eq!(page.count.label(), "From Pixel 9 · 4 new");
             page.filter.set(Filter::CanReply);
             page.update(&window, &daemon, &device);
             assert_eq!(
@@ -2216,7 +2215,7 @@ mod tests {
                 ["Signal · 2", "card", "card"],
                 "counts what shows"
             );
-            assert_eq!(page.count.label(), "FROM PIXEL 9 · 2 OF 4 NEW");
+            assert_eq!(page.count.label(), "From Pixel 9 · 2 of 4 new");
             assert_eq!(clear_words(&page.clear), "Clear these");
             page.filter.set(Filter::Other);
             page.update(&window, &daemon, &device);

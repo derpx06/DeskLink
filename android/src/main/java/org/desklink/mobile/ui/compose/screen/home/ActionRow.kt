@@ -61,8 +61,11 @@ internal fun ActionRow(
     iconBox: Dp = 24.dp,
     /** Set: a row of a grouped card with a tinted 40 dp icon tile (the "All actions" look, see [inGroup]). Unset: the flat list row. */
     hue: androidx.compose.ui.graphics.Color? = null,
+    /** With [hue]: a tile of the "All actions" grid instead of a row. */
+    tile: Boolean = false,
 ) {
     val t = tokens
+    if (hue != null && tile) { ActionTile(icon, title, line, spoken, label, onClick, modifier, pill, dimmed, hue); return }
     if (hue != null) { HuedRow(icon, title, line, spoken, label, onClick, modifier, pill, dimmed, hue, divider); return }
     Column(modifier.fillMaxWidth()) {
         Row(
@@ -144,6 +147,44 @@ private fun HuedRow(
     }
 }
 
+/**
+ * One tile of the "All actions" grid, the look of Home's own tiles: the coloured icon at the top, the name and its line at
+ * the bottom, and a step still to do ("Turn on") as a pill in the corner. Nothing is cut: a tile grows with its words, and its
+ * neighbours with it.
+ */
+@Composable
+private fun ActionTile(
+    @DrawableRes icon: Int, title: String, line: String, spoken: String, label: String, onClick: () -> Unit, modifier: Modifier,
+    pill: String?, dimmed: Boolean, hue: androidx.compose.ui.graphics.Color,
+) {
+    val t = tokens
+    val tint = t.hueTint(hue)
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        modifier.pressScale().clip(shape).glass(shape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = spoken
+                role = Role.Button
+                onClick(label) { onClick(); true }
+            }
+            .heightIn(min = 124.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(40.dp).background(tint.tile, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                Icon(painterResource(icon), contentDescription = null, tint = if (dimmed) t.textFaint else tint.glyph, modifier = Modifier.size(20.dp))
+            }
+            if (pill != null) Pill(pill)
+        }
+        Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = if (dimmed) t.textDim else t.text)
+            Text(line, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = t.textDim)
+        }
+    }
+}
+
 /** The hairline between two rows of a group, from where the words start to the group's edge. */
 @Composable
 internal fun GroupDivider(start: Dp) = Box(Modifier.fillMaxWidth().padding(start = start).height(1.dp).background(tokens.hairline))
@@ -169,7 +210,7 @@ private fun Pill(word: String) {
 
 /** A feature as a flat row: its name, state in one line, and where a step is pending, that step as its button. */
 @Composable
-internal fun FeatureActionRow(f: Feature, state: HomeState, divider: Boolean, hue: androidx.compose.ui.graphics.Color? = null, onRow: (Feature, FeatureStatus) -> Unit) {
+internal fun FeatureActionRow(f: Feature, state: HomeState, divider: Boolean, hue: androidx.compose.ui.graphics.Color? = null, modifier: Modifier = Modifier, tile: Boolean = false, onRow: (Feature, FeatureStatus) -> Unit) {
     val status = Everything.status(f, state)
     val args = HomeDerive.peerArgs(androidx.compose.ui.platform.LocalContext.current.resources, state)
     val name = stringResource(f.name, *args)
@@ -177,7 +218,7 @@ internal fun FeatureActionRow(f: Feature, state: HomeState, divider: Boolean, hu
     val label = stringResource(if (f.id == "share-screen" && status == FeatureStatus.Ready && state.live.phoneScreen) R.string.home_stop_sharing else Everything.label(f, status))
     val word = stringResource(Everything.statusWord(status))
     ActionRow(
-        f.icon, name, line, spoken = "$name. $word. $line", label = label, onClick = { onRow(f, status) },
+        f.icon, name, line, spoken = "$name. $word. $line", label = label, onClick = { onRow(f, status) }, modifier = modifier, tile = tile,
         pill = label.takeIf { status is FeatureStatus.Step }, dimmed = status is FeatureStatus.Off, divider = divider, hue = hue,
     )
 }

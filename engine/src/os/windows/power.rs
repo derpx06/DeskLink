@@ -5,6 +5,7 @@ use std::ffi::c_void;
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows_sys::Win32::System::Power::{
     PowerClearRequest, PowerCreateRequest, PowerRegisterSuspendResumeNotification,
     PowerRequestDisplayRequired, PowerRequestExecutionRequired, PowerRequestSystemRequired,
@@ -12,7 +13,10 @@ use windows_sys::Win32::System::Power::{
 };
 use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::System::Threading::{
-    POWER_REQUEST_CONTEXT_SIMPLE_STRING, REASON_CONTEXT, REASON_CONTEXT_0,
+    GetCurrentProcess, ProcessPowerThrottling, SetProcessInformation,
+    POWER_REQUEST_CONTEXT_SIMPLE_STRING, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+    PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+    PROCESS_POWER_THROTTLING_STATE, REASON_CONTEXT, REASON_CONTEXT_0,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_CALLBACK, PBT_APMRESUMEAUTOMATIC};
@@ -73,6 +77,62 @@ fn ask(why: &str, kinds: &'static [POWER_REQUEST_TYPE]) -> Result<Awake, String>
         }
     }
     Ok(awake)
+}
+
+/// Exact timers and full speed while it lives.
+pub(crate) struct OnTime(());
+
+static ON_TIME: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+
+/// Held while a screen is shown or shared. Windows' timers otherwise step by 15.6 ms (a frame is captured, and a lost
+/// packet asked for, that much late), and a program whose window is hidden is slowed down to save power: DeskLink sits
+/// in the tray while it encodes this screen for a phone.
+pub(crate) fn on_time() -> OnTime {
+    let mut held = ON_TIME
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    *held += 1;
+    if *held == 1 {
+        // SAFETY: no pointers; undone in `drop`.
+        unsafe { timeBeginPeriod(1) };
+        let full = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+        // Older Windows 10 does not know the timer's flag, and then refuses both.
+        let _ = never_slowed(full | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION)
+            || never_slowed(full);
+    }
+    OnTime(())
+}
+
+impl Drop for OnTime {
+    fn drop(&mut self) {
+        let mut held = ON_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *held -= 1;
+        if *held == 0 {
+            // SAFETY: pairs with the call in `on_time`.
+            unsafe { timeEndPeriod(1) };
+            // Windows decides again.
+            never_slowed(0);
+        }
+    }
+}
+
+fn never_slowed(what: u32) -> bool {
+    let state = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: what,
+        StateMask: 0,
+    };
+    // SAFETY: a valid struct of the size stated, only read.
+    unsafe {
+        SetProcessInformation(
+            GetCurrentProcess(),
+            ProcessPowerThrottling,
+            (&raw const state).cast(),
+            std::mem::size_of_val(&state) as u32,
+        ) != 0
+    }
 }
 
 pub(super) fn idle() -> Option<bool> {

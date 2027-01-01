@@ -19,10 +19,27 @@ import org.desklink.mobile.R
 abstract class DeskTileService(private val kind: TileKind) : TileService() {
     override fun onStartListening() {
         super.onStartListening()
-        render(this, kind)
+        shown(this, kind)
+    }
+
+    override fun onStopListening() {
+        hidden(this)
+        super.onStopListening()
     }
 
     companion object {
+        /** The tiles on screen now (main thread only). `requestListeningState` does nothing for tiles like these, so they are drawn directly. */
+        private val listening = mutableMapOf<TileService, TileKind>()
+
+        fun shown(service: TileService, kind: TileKind) {
+            listening[service] = kind
+            render(service, kind)
+        }
+
+        fun hidden(service: TileService) { listening.remove(service) }
+
+        fun refreshShown() = listening.toList().forEach { (service, kind) -> runCatching { render(service, kind) } }
+
         fun render(service: TileService, kind: TileKind) {
             val tile = service.qsTile ?: return
             val desk = DeskSurfaces.currentDesk(service)?.let { DeskSurfaces.snapshot(service, it) }

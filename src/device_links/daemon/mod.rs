@@ -629,7 +629,7 @@ impl DaemonWorker {
                     .filter(|connection| connection.feature_transport_ready && connection.paired)
                     .map(|connection| connection.device_id.clone())
                     .collect();
-                file_transfer::flush_waiting(&sessions, &errors, &ready);
+                file_transfer::flush_waiting(&sessions, &config, &errors, &ready);
                 // Held only while a paired phone is actually connected: a
                 // laptop shut in a bag with the phone away must sleep (it was
                 // held for as long as any phone was merely paired).

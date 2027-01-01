@@ -289,7 +289,8 @@ class MprisMediaSession : OnSharedPreferenceChangeListener, NotificationReceiver
         // Home, on this desk: its media card is the app's Now Playing.
         val open = PendingIntent.getActivity(
             context,
-            0,
+            // Its own: with 0 it was the ongoing notification's intent too, and each rewrote which computer the other opens.
+            1742,
             Intent(context, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_DEVICE_ID, np.deviceId)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),

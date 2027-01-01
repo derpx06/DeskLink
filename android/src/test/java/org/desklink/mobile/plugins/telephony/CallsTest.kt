@@ -66,6 +66,30 @@ class CallsTest {
     }
 
     @Test
+    fun aDeclinedWaitingCallLeavesTheOneThatIsUp() {
+        val t = tracker()
+        t.onLine(LineState.OFFHOOK)
+        t.onLine(LineState.RINGING)
+        t.markDeclined()
+        assertNull(t.onLine(LineState.OFFHOOK))
+        assertEquals(listOf(TrackedCall("c1", "talking", incoming = false, startedAt = 1_000)), t.calls)
+        // The next one is a call like any other.
+        t.onLine(LineState.RINGING)
+        t.onLine(LineState.OFFHOOK)
+        assertEquals(listOf("held", "talking"), t.calls.map { it.state })
+    }
+
+    /** Declining did not take, and the person answered the only call: it is up. */
+    @Test
+    fun anOnlyCallAnsweredAfterADeclineIsStillACall() {
+        val t = tracker()
+        t.onLine(LineState.RINGING)
+        t.markDeclined()
+        t.onLine(LineState.OFFHOOK)
+        assertEquals("talking", t.calls.single().state)
+    }
+
+    @Test
     fun theSnapshotNamesCallersOnlyWhenAllowed() {
         val calls = listOf(TrackedCall("c1", "ringing", true, null, contactName = "Ada", number = "+15551234"))
         val hidden = CallTracker.snapshotPacket(calls, muted = false, silenced = true, showCaller = false)

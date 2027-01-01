@@ -46,6 +46,13 @@
             </StackPanel>
         </Grid>
 
+        <!-- The way out of full screen by touch. In the corner at the top: a device's own bar is at the bottom. -->
+        <Button x:Name="Smaller" Grid.RowSpan="4" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12" Width="44" Height="44" Padding="0" Background="#CC1F1E1C"
+                Click="FullScreen" GotFocus="Reached" Visibility="Collapsed" ToolTipService.ToolTip="Leave full screen (Esc)" AutomationProperties.Name="Leave full screen">
+            <Button.OpacityTransition><ScalarTransition /></Button.OpacityTransition>
+            <FontIcon Glyph="&#xE73F;" FontSize="16" />
+        </Button>
+
         <!-- The phone's own keys, under the picture: they never cover it. -->
         <Border x:Name="PhoneKeys" Grid.Row="3" HorizontalAlignment="Center" Margin="0,0,0,10" CornerRadius="12" Background="#1F1E1C" BorderBrush="#12FFFFFF" BorderThickness="1" Padding="4">
             <StackPanel Orientation="Horizontal" Spacing="4">

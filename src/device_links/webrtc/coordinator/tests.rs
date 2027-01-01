@@ -1833,6 +1833,239 @@ fn paired_session(
         .binding
 }
 
+/// A paired phone mid-handover: capabilities confirmed on both sides, and our
+/// own `feature-ready` sent when `ours_sent`.
+struct Handover {
+    sessions: Arc<crate::device_links::core::DeviceManager>,
+    binding: crate::device_links::core::SessionBinding,
+    config: Arc<Mutex<Config>>,
+    devices: Arc<Mutex<HashMap<String, crate::device_links::device::DeviceView>>>,
+    events: Arc<Mutex<Vec<crate::device_links::daemon::handle::DaemonEvent>>>,
+    manager: Arc<WebRtcTransferManager>,
+    attempt: String,
+    ours: WebRtcWireBinding,
+    theirs: WebRtcWireBinding,
+    dir: std::path::PathBuf,
+}
+
+fn mid_handover(phone: &str, ours_sent: bool) -> Handover {
+    use crate::device_links::core::{DeviceManager, SessionLink};
+    use crate::device_links::packet::PACKET_TYPE_PING;
+    use crate::device_links::webrtc::HandoverRuntime;
+    let dir = std::env::temp_dir().join(format!("desklink-early-{}", uuid::Uuid::new_v4()));
+    let config = Config::load_from_dir(dir.join("config")).unwrap();
+    let desk = config.local_device_info().id;
+    let sessions = Arc::new(DeviceManager::new());
+    let mut link = SessionLink::test_placeholder(phone);
+    link.info.outgoing_capabilities = vec![PACKET_TYPE_PING.to_string()];
+    let card = crate::device_links::device::DeviceView::from_info(&link.info, "".into(), true);
+    let binding = sessions
+        .register_link(phone.to_string(), link, true)
+        .unwrap()
+        .binding;
+    let attempt = uuid::Uuid::new_v4().to_string();
+    let ours = WebRtcWireBinding::from_attempt(desk.clone(), phone, &attempt).unwrap();
+    let theirs = WebRtcWireBinding::from_attempt(phone, desk, &attempt).unwrap();
+    sessions
+        .with_session(&binding, |session| {
+            let mut handover = HandoverRuntime::new(attempt.clone(), ours.clone());
+            handover.record_offer("offer".into()).unwrap();
+            handover.record_answer("answer".into()).unwrap();
+            handover.mark_local_authenticated().unwrap();
+            handover.mark_remote_authenticated().unwrap();
+            handover.mark_local_capabilities_confirmed().unwrap();
+            handover.mark_remote_capabilities_confirmed().unwrap();
+            if ours_sent {
+                handover.mark_local_feature_ready().unwrap();
+            }
+            session.webrtc_handover = Some(handover);
+            session.webrtc_attempt_id = Some(attempt.clone());
+        })
+        .unwrap();
+    let manager = WebRtcTransferManager::new(dir.join("state"), dir.join("downloads")).unwrap();
+    Handover {
+        sessions,
+        binding,
+        config: Arc::new(Mutex::new(config)),
+        devices: Arc::new(Mutex::new(HashMap::from([(phone.to_string(), card)]))),
+        events: Arc::default(),
+        manager: Arc::new(manager),
+        attempt,
+        ours,
+        theirs,
+        dir,
+    }
+}
+
+impl Handover {
+    /// As the peer's worker does it.
+    fn receive(&self, channel: WebRtcChannel, envelope: WebRtcEnvelope) -> Result<(), String> {
+        let bytes = envelope.to_json().unwrap();
+        let (binding, sessions) = (&self.binding, &self.sessions);
+        if super::early_feature(
+            binding,
+            &self.attempt,
+            &self.ours,
+            channel,
+            &bytes,
+            sessions,
+        )? {
+            super::finish_feature_ready(binding, sessions, &self.devices, &self.manager);
+        }
+        super::handle_peer_envelope(
+            &self.binding,
+            &self.attempt,
+            &self.ours,
+            channel,
+            &bytes,
+            &self.sessions,
+            &self.config,
+            &self.devices,
+            &self.events,
+            &self.manager,
+        )
+    }
+
+    fn packet(&self, packet_type: &str) -> WebRtcEnvelope {
+        let mut packet = NetworkPacket::new(packet_type);
+        packet.set("reply", true);
+        crate::device_links::webrtc::WebRtcPacketBridge::encode(
+            &self.theirs,
+            &packet,
+            super::now_millis(),
+        )
+        .unwrap()
+    }
+
+    fn ready(&self) -> bool {
+        self.sessions
+            .webrtc_features_ready(&self.binding, &self.attempt)
+            .unwrap()
+    }
+
+    fn pings(&self) -> usize {
+        use crate::device_links::daemon::handle::DaemonEvent;
+        let events = self.events.lock().unwrap();
+        events
+            .iter()
+            .filter(|event| matches!(event, DaemonEvent::PingReceived { .. }))
+            .count()
+    }
+
+    fn set_error(&self, error: &str) {
+        let mut devices = self.devices.lock().unwrap();
+        devices.get_mut(&self.binding.device_id).unwrap().last_error = Some(error.into());
+    }
+
+    fn error(&self) -> Option<String> {
+        self.devices.lock().unwrap()[&self.binding.device_id]
+            .last_error
+            .clone()
+    }
+}
+
+/// The phone's `feature-ready` and the feature sent right after it travel on
+/// two channels, so the feature can get here first. It proves the phone ready
+/// and is delivered; the late `feature-ready` does not finish a second time.
+#[test]
+fn a_feature_that_overtakes_feature_ready_is_delivered_and_finishes_once() {
+    use crate::device_links::packet::{PACKET_TYPE_HEARTBEAT, PACKET_TYPE_PING};
+    use crate::device_links::webrtc::{
+        HandoverControlKind, HandoverControlMessage, HANDOVER_MESSAGE_TYPE,
+    };
+    let phone = mid_handover("early-feature-phone", true);
+    let heartbeat = phone.packet(PACKET_TYPE_HEARTBEAT);
+    phone.receive(WebRtcChannel::Liveness, heartbeat).unwrap();
+    assert!(!phone.ready(), "a heartbeat proves nothing");
+
+    // Finishing clears the device's error: that is how a second finish shows.
+    phone.set_error("before");
+    let ping = phone.packet(PACKET_TYPE_PING);
+    phone.receive(WebRtcChannel::Events, ping).unwrap();
+    assert!(phone.ready());
+    assert_eq!(phone.pings(), 1, "delivered, not dropped");
+    assert_eq!(phone.error(), None, "the handover was finished");
+
+    phone.set_error("after");
+    let late = HandoverControlMessage::new(
+        HandoverControlKind::FeatureReady,
+        phone.attempt.clone(),
+        &phone.theirs,
+        super::now_millis(),
+    );
+    let late = WebRtcEnvelope::create(
+        &phone.theirs,
+        WebRtcChannel::Control,
+        HANDOVER_MESSAGE_TYPE,
+        &late.to_json().unwrap(),
+        super::now_millis(),
+    )
+    .unwrap();
+    phone.receive(WebRtcChannel::Control, late).unwrap();
+    assert_eq!(phone.error().as_deref(), Some("after"), "finished once");
+    let _ = std::fs::remove_dir_all(&phone.dir);
+}
+
+/// Before our own `feature-ready` a feature proves nothing and is refused.
+#[test]
+fn a_feature_before_our_own_feature_ready_is_refused() {
+    let phone = mid_handover("too-early-phone", false);
+    let ping = phone.packet(crate::device_links::packet::PACKET_TYPE_PING);
+    assert!(phone.receive(WebRtcChannel::Events, ping).is_err());
+    assert!(!phone.ready());
+    assert_eq!(phone.pings(), 0);
+    let _ = std::fs::remove_dir_all(&phone.dir);
+}
+
+/// A desk that waits for the phone's offer asks for one only while it has no
+/// peer: an ask sent just after answering made the phone drop that attempt.
+#[test]
+fn a_desk_that_already_answered_does_not_ask_for_another_offer() {
+    use crate::device_links::core::DeviceManager;
+    use crate::device_links::webrtc::ice::IceServerConfig;
+    let dir = std::env::temp_dir().join(format!("desklink-answered-{}", uuid::Uuid::new_v4()));
+    let config = Arc::new(Mutex::new(
+        Config::load_from_dir(dir.join("config")).unwrap(),
+    ));
+    let sessions = Arc::new(DeviceManager::new());
+    // Sorts below any desk id, so the phone is the one that offers.
+    let binding = paired_session(&sessions, "!answered-phone");
+    let start = || {
+        let _ = super::start_initiator(
+            binding.clone(),
+            Arc::clone(&sessions),
+            Arc::clone(&config),
+            Arc::default(),
+            Arc::default(),
+        );
+        sessions
+            .with_session(&binding, |session| {
+                std::mem::take(&mut session.offer_asked_for)
+            })
+            .unwrap()
+    };
+    assert!(start(), "no peer: the phone is asked");
+    let attempt = uuid::Uuid::new_v4().to_string();
+    let wire = WebRtcWireBinding::from_attempt("desk", "!answered-phone", &attempt).unwrap();
+    let peer =
+        DesktopWebRtcPeer::new(false, mpsc::channel().0, &IceServerConfig::default()).unwrap();
+    let manager = WebRtcTransferManager::new(dir.join("state"), dir.join("downloads")).unwrap();
+    sessions
+        .install_webrtc_peer_if_none(
+            &binding,
+            attempt.clone(),
+            wire,
+            Box::new(peer),
+            Arc::new(manager),
+        )
+        .unwrap();
+    assert!(!start(), "a peer is negotiating: nothing is asked");
+    if let Ok(Some(peer)) = sessions.clear_webrtc_if_current(&binding, &attempt, "test".into()) {
+        peer.close();
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// Review finding G: a work thread that did not start is an error, not a
 /// sender whose jobs never run.
 #[test]
@@ -2440,7 +2673,13 @@ fn a_refused_move_still_lets_the_button_go() {
         evdev_code: 0x110,
         pressed: true,
     };
-    assert!(!apply_input_batch(&desk, vec![press], &mut held, || {}));
+    assert!(!apply_input_batch(
+        &desk,
+        vec![press],
+        &mut held,
+        &mut (0.0, 0.0),
+        |_| {}
+    ));
     assert!(held.contains(&(false, 0x110)));
     let batch = vec![
         PortalInputAction::AbsoluteMotion(10.0, 10.0),
@@ -2453,7 +2692,13 @@ fn a_refused_move_still_lets_the_button_go() {
             pressed: false,
         },
     ];
-    assert!(!apply_input_batch(&desk, batch, &mut held, || {}));
+    assert!(!apply_input_batch(
+        &desk,
+        batch,
+        &mut held,
+        &mut (0.0, 0.0),
+        |_| {}
+    ));
     assert!(
         held.is_empty(),
         "the release after the failed move was applied"
@@ -2513,7 +2758,13 @@ fn after_a_failure_only_held_inputs_are_released() {
             pressed: false,
         },
     ];
-    assert!(!apply_input_batch(&desk, batch, &mut held, || {}));
+    assert!(!apply_input_batch(
+        &desk,
+        batch,
+        &mut held,
+        &mut (0.0, 0.0),
+        |_| {}
+    ));
     assert!(
         desk.applied.borrow().is_empty(),
         "{:?}",
@@ -2654,4 +2905,100 @@ fn what_is_recorded_for_the_phone_ends_as_the_switches_say() {
     assert_eq!(peer.audio_sending(), None);
     pair.offerer.close();
     pair.answerer.close();
+}
+
+/// A click on a quiet phone wakes the sleeping worker; a worker that ends
+/// takes only its own waker with it.
+#[test]
+fn asking_for_a_probe_wakes_the_worker_of_the_current_attempt() {
+    use crate::device_links::webrtc::PeerEvent;
+    let device = "wake-phone";
+    let (sender, receiver) = mpsc::channel();
+    super::liveness::set_waker(device, "attempt-2", sender);
+    super::liveness::forget_waker(device, "attempt-1");
+    super::liveness::probe_asap(device);
+    assert!(matches!(receiver.try_recv(), Ok(PeerEvent::Wake)));
+    super::liveness::forget_waker(device, "attempt-2");
+    super::liveness::probe_asap(device);
+    assert!(receiver.try_recv().is_err());
+    forget_liveness(device);
+}
+
+/// Input has its own lane: a file job that takes long does not hold it up.
+#[test]
+fn a_slow_file_job_does_not_hold_up_input() {
+    let lane = super::spawn_work_lane().unwrap();
+    let input_lane = super::spawn_work_lane().unwrap();
+    let (release, held) = mpsc::channel::<()>();
+    let (done, ran) = mpsc::channel();
+    lane.send(Box::new(move || {
+        let _ = held.recv();
+    }))
+    .unwrap();
+    input_lane
+        .send(Box::new(move || done.send(()).unwrap()))
+        .unwrap();
+    ran.recv_timeout(std::time::Duration::from_secs(5))
+        .expect("input ran while the file job waited");
+    release.send(()).unwrap();
+}
+
+/// A session the phone holds control of, and its input packets.
+#[allow(clippy::type_complexity)]
+fn controlled_session() -> (RemoteSession, impl Fn(i64, &[(&str, f64)]) -> NetworkPacket) {
+    let mut session = RemoteSession::new();
+    let session_id = session.begin_view(ScreenDirection::DesktopToPhone);
+    for kind in [ControlKind::ScreenReady, ControlKind::RequestControl] {
+        session
+            .accept(&session_control(kind, &session_id), 1_001)
+            .unwrap();
+    }
+    session
+        .grant_peer_control("lease".to_string(), "phone".to_string(), 100_000)
+        .unwrap();
+    let input = move |sequence: i64, body: &[(&str, f64)]| {
+        let mut packet = NetworkPacket::new("desklink.mousepad.request");
+        packet.set(
+            super::remote_session::FIELD_REMOTE_SESSION_ID,
+            session_id.clone(),
+        );
+        packet.set(super::remote_session::FIELD_LEASE_ID, "lease");
+        packet.set(super::remote_session::FIELD_INPUT_SEQUENCE, sequence);
+        for (key, value) in body {
+            packet.set(key, *value);
+        }
+        packet
+    };
+    (session, input)
+}
+
+/// The two input channels have no order between them: a place overtaken by
+/// newer pointer input is not applied, a late distance still is.
+#[test]
+fn a_late_absolute_move_is_dropped_and_a_late_relative_one_counts() {
+    let place: &[(&str, f64)] = &[("x", 5.0), ("y", 6.0)];
+    let (mut session, input) = controlled_session();
+    let mut absolute = |sequence| {
+        let packet = input(sequence, place);
+        authorize_desktop_remote_input(&mut session, &packet, "phone", 5_000).unwrap()
+    };
+    assert_eq!(absolute(10).len(), 1);
+    assert!(absolute(9).is_empty(), "the pointer is already past it");
+    assert_eq!(absolute(11).len(), 1);
+    let distance = input(8, &[("dx", 5.0), ("dy", 6.0)]);
+    assert_eq!(
+        authorize_desktop_remote_input(&mut session, &distance, "phone", 5_000)
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+/// What waited in the input lane when the share stopped is refused.
+#[test]
+fn input_after_the_session_stopped_is_refused() {
+    let (mut session, input) = controlled_session();
+    let packet = input(1, &[("dx", 5.0), ("dy", 6.0)]);
+    session.stop();
+    assert!(authorize_desktop_remote_input(&mut session, &packet, "phone", 5_000).is_err());
 }

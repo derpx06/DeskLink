@@ -74,6 +74,43 @@ fn an_app_killed_mid_receive_resumes_from_its_last_checkpoint() {
     );
 }
 
+/// A one-block file has no record until there is something to resume: killed
+/// before that, it starts again and arrives once.
+#[test]
+fn an_app_killed_in_a_one_block_file_starts_it_again() {
+    let mut rig = Rig::new("killed-small");
+    let bytes = payload(200_000, 54);
+    let source = rig.source("small.bin", &bytes);
+    // The first frame arrives, then the cable is pulled.
+    let (ab, ba) = (rig.ab.clone(), rig.ba.clone());
+    *rig.ab.frame_hook.lock().unwrap() = Some(Box::new(move |_| {
+        let first = ab.up.swap(false, Ordering::SeqCst);
+        ba.up.store(false, Ordering::SeqCst);
+        if first {
+            Fate::Deliver
+        } else {
+            Fate::Drop
+        }
+    }));
+    rig.a().start_send(&source).unwrap();
+    eventually("the link to be pulled", || {
+        (!rig.ab.up.load(Ordering::SeqCst)).then_some(())
+    });
+    let records = names(&rig.state("b"));
+    assert!(
+        !records.iter().any(|name| name.ends_with(".json")),
+        "{records:?}"
+    );
+    rig.stop(true);
+    rig.connect();
+    rig.a().resume_sends();
+    let got = rig.received();
+    assert_eq!(fs::read(got.path).unwrap(), bytes);
+    let accept = rig.ba.sent(FileAction::Accept).remove(0);
+    assert_eq!(accept.resume_block, Some(0));
+    assert_eq!(names(&rig.downloads("b")), ["small.bin"]);
+}
+
 #[test]
 fn a_prefix_the_sender_cannot_reproduce_restarts_at_the_beginning_under_a_new_pass() {
     let mut rig = Rig::new("bad-prefix");

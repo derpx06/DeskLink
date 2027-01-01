@@ -46,6 +46,10 @@ data class DeskNotification(
         /** One namespace per desk: two desks may both have a "desk:1". */
         fun tag(deviceId: String, id: String) = "$deviceId/$id"
 
+        /** Whether [note] counts against the limit of new ones a minute: a resync (silent) and an update of one in [posted] do not. */
+        fun counts(note: DeskNotification, deviceId: String, posted: Collection<String>) =
+            !note.silent && tag(deviceId, note.id) !in posted
+
         fun channelId(deviceId: String) = "desk_notifications_$deviceId"
 
         /** How many of one desk's notifications the shade holds; Android drops an app's new ones past 50, DeskLink's own too. */

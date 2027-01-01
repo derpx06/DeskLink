@@ -74,29 +74,41 @@ pub(super) fn add_in_shelf(shelf: &mut Shelf, text: &str) -> Result<String, Stri
         return Err(TOO_MANY_SNIPPETS.to_string());
     }
     let id = existing.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let modified = later(shelf.snippets.get(&id).map_or(0, |old| old.modified));
     shelf.snippets.insert(
         id.clone(),
         Snippet {
             id: id.clone(),
             text: text.to_string(),
             title: String::new(),
-            modified: now_ms(),
+            modified,
             deleted: false,
         },
     );
     Ok(id)
 }
 
+/// Now, or just after `modified` when that is ahead of this clock: a change
+/// stamped older than what it changes is refused by the other side.
+fn later(modified: i64) -> i64 {
+    now_ms().max(modified.saturating_add(1))
+}
+
+pub(super) fn delete_in_shelf(shelf: &mut Shelf, id: &str) -> bool {
+    let Some(snippet) = shelf.snippets.get_mut(id).filter(|known| !known.deleted) else {
+        return false;
+    };
+    snippet.deleted = true;
+    snippet.text.clear();
+    snippet.title.clear();
+    snippet.modified = later(snippet.modified);
+    true
+}
+
 pub(crate) fn delete_snippet(id: &str) -> bool {
-    let done = with_shelf(|shelf| match shelf.snippets.get_mut(id) {
-        Some(snippet) if !snippet.deleted => {
-            snippet.deleted = true;
-            snippet.text.clear();
-            snippet.title.clear();
-            snippet.modified = now_ms();
-            (true, true)
-        }
-        _ => (false, false),
+    let done = with_shelf(|shelf| {
+        let deleted = delete_in_shelf(shelf, id);
+        (deleted, deleted)
     });
     if done == Some(true) {
         push(Kind::Snippets, vec![id.to_string()]);

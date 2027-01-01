@@ -141,8 +141,14 @@ static class Toasts
         if (!File.Exists(file))
         {
             if ((string?)Desk.Call("app_icon", icon) is not { } png) return null;
-            Directory.CreateDirectory(Icons);
-            File.WriteAllBytes(file, Convert.FromBase64String(png));
+            // A full disk costs the notification its picture, not the notification; and half a picture never keeps the name.
+            try
+            {
+                Directory.CreateDirectory(Icons);
+                File.WriteAllBytes(file + ".part", Convert.FromBase64String(png));
+                File.Move(file + ".part", file, true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         }
         return new Uri(file);
     }

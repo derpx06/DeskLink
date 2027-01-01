@@ -20,6 +20,8 @@ pub(crate) struct PeerInputLease {
     pub owner_device_id: String,
     pub expires_at: i64,
     sequence_window: InputSequenceWindow,
+    /// The newest pointer input taken (see [`RemoteSession::pointer_is_late`]).
+    newest_pointer: i64,
 }
 
 /// Accepts a small amount of cross-channel reordering while rejecting replayed
@@ -790,6 +792,7 @@ impl RemoteSession {
             owner_device_id,
             expires_at,
             sequence_window: InputSequenceWindow::default(),
+            newest_pointer: 0,
         });
         self.set_state(SessionState::PeerControlling);
         Ok(())
@@ -835,6 +838,17 @@ impl RemoteSession {
         }
         lease.expires_at = now + LEASE_LIFETIME.as_millis() as i64;
         Ok(())
+    }
+
+    /// Notes a verified pointer input, and says whether a newer one was taken
+    /// before it (the two input channels have no order between them).
+    pub fn pointer_is_late(&mut self, sequence: i64) -> bool {
+        let Some(lease) = &mut self.peer_input_lease else {
+            return false;
+        };
+        let late = sequence < lease.newest_pointer;
+        lease.newest_pointer = lease.newest_pointer.max(sequence);
+        late
     }
 
     /// Whether a heartbeat is due, and the lease it should quote.

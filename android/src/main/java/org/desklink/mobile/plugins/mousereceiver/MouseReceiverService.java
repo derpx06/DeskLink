@@ -42,7 +42,17 @@ public class MouseReceiverService extends AccessibilityService {
     private WindowManager windowManager;
     private Handler runHandler;
     private Runnable hideRunnable;
+    /** Guards the finger on the screen: a drag's or a scroll's stroke, moved from the input thread and the main one. */
+    private final Object finger = new Object();
     private GestureDescription.StrokeDescription swipeStoke;
+    /** Where the dragging finger was last sent, and when: a mouse says a thousand times a second where it is. */
+    private int dragX;
+    private int dragY;
+    private long dragAt;
+    private boolean dragDue;
+    private final ScrollFinger scrollFinger = new ScrollFinger();
+    private GestureDescription.StrokeDescription scrollStroke;
+    private boolean scrolling;
     /** Android 7.0/7.1: where a held button went down ({x, y}), played back at release ({@link LegacyDrag}); null when none. */
     private int[] legacyHeldAt;
     private long legacyHeldSince;
@@ -250,7 +260,7 @@ public class MouseReceiverService extends AccessibilityService {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && s.isSwiping()
                 && (fromX != s.getX() || fromY != s.getY())) {
-            return s.continueSwipe(fromX, fromY);
+            return s.dragToPointer();
         }
 
         return true;
@@ -295,6 +305,7 @@ public class MouseReceiverService extends AccessibilityService {
     public static boolean click(int x, int y) {
         final MouseReceiverService s = instance;
         if (s == null) return false;
+        s.endScroll();
         return s.dispatchGesture(createClick(x, y, 1 /*ms*/), null, null);
     }
 
@@ -303,6 +314,7 @@ public class MouseReceiverService extends AccessibilityService {
     public static boolean doubleClick(int x, int y) {
         final MouseReceiverService s = instance;
         if (s == null) return false;
+        s.endScroll();
         Path p = new Path();
         p.moveTo(x, y);
         GestureDescription.Builder b = new GestureDescription.Builder();
@@ -322,6 +334,7 @@ public class MouseReceiverService extends AccessibilityService {
     public static boolean longClick() {
         final MouseReceiverService s = instance;
         if (s == null) return false;
+        s.endScroll();
         return s.dispatchGesture(createClick(s.getX(), s.getY(),
                 ViewConfiguration.getLongPressTimeout()), null, null);
     }
@@ -335,6 +348,7 @@ public class MouseReceiverService extends AccessibilityService {
     public static boolean longClick(int x, int y) {
         final MouseReceiverService s = instance;
         if (s == null) return false;
+        s.endScroll();
         return s.dispatchGesture(createClick(x, y,
                 ViewConfiguration.getLongPressTimeout()), null, null);
     }
@@ -369,6 +383,7 @@ public class MouseReceiverService extends AccessibilityService {
     public static void releaseHeld() {
         final MouseReceiverService s = instance;
         if (s == null) return;
+        s.endScroll();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && s.isSwiping()) {
             s.stopSwipe();
         }
@@ -410,45 +425,80 @@ public class MouseReceiverService extends AccessibilityService {
     }
 
     private boolean isSwiping() {
-        return swipeStoke != null;
+        synchronized (finger) { return swipeStoke != null; }
+    }
+
+    private boolean sendStroke(GestureDescription.StrokeDescription stroke) {
+        return dispatchGesture(new GestureDescription.Builder().addStroke(stroke).build(), null, null);
     }
 
     @RequiresApi(api = Build.VERSION_CODES.O)
     private boolean startSwipe() {
-        assert swipeStoke == null;
-        Path path = new Path();
-        path.moveTo(getX(), getY());
-        swipeStoke = new GestureDescription.StrokeDescription(path, 0, 1, true);
-        GestureDescription.Builder builder = new GestureDescription.Builder();
-        builder.addStroke(swipeStoke);
-        showPointer(R.drawable.mouse_pointer_clicked);
-        return dispatchGesture(builder.build(), null, null);
+        endScroll();
+        synchronized (finger) {
+            if (swipeStoke != null) return true;
+            dragX = getX();
+            dragY = getY();
+            swipeStoke = new GestureDescription.StrokeDescription(line(dragX, dragY, dragX, dragY), 0, 1, true);
+            showPointer(R.drawable.mouse_pointer_clicked);
+            return sendStroke(swipeStoke);
+        }
+    }
+
+    /** How often the dragging finger moves. Each move takes its time on the phone: one per report of a quick mouse fell behind it. */
+    private static final long DRAG_MS = 8;
+
+    /** The dragging finger goes to the pointer: now, or with whatever moves come until its next turn. */
+    @RequiresApi(api = Build.VERSION_CODES.O)
+    private boolean dragToPointer() {
+        synchronized (finger) {
+            if (swipeStoke == null || dragDue) return true;
+            final long wait = dragAt + DRAG_MS - android.os.SystemClock.uptimeMillis();
+            final Handler handler = runHandler;
+            if (wait > 0 && handler != null) {
+                dragDue = true;
+                handler.postDelayed(() -> {
+                    synchronized (finger) {
+                        dragDue = false;
+                        sendDrag();
+                    }
+                }, wait);
+                return true;
+            }
+            return sendDrag();
+        }
     }
 
     @RequiresApi(api = Build.VERSION_CODES.O)
-    private boolean continueSwipe(int fromX, int fromY) {
-        Path path = new Path();
-        path.moveTo(fromX, fromY);
-        path.lineTo(getX(), getY());
-        swipeStoke = swipeStoke.continueStroke(path, 0, 5, true);
-        GestureDescription.Builder builder = new GestureDescription.Builder();
-        builder.addStroke(swipeStoke);
-        return dispatchGesture(builder.build(), null, null);
+    private boolean sendDrag() {
+        final int x = getX();
+        final int y = getY();
+        if (swipeStoke == null || (x == dragX && y == dragY)) return true;
+        swipeStoke = swipeStoke.continueStroke(line(dragX, dragY, x, y), 0, 5, true);
+        dragX = x;
+        dragY = y;
+        dragAt = android.os.SystemClock.uptimeMillis();
+        return sendStroke(swipeStoke);
     }
 
     @RequiresApi(api = Build.VERSION_CODES.O)
     public boolean stopSwipe() {
-        Path path = new Path();
-        path.moveTo(getX(), getY());
-        if (swipeStoke == null) {
-            return true;
+        synchronized (finger) {
+            if (swipeStoke == null) return true;
+            // First to where the pointer is, then up: let go on the way there, an item was dropped short of its place.
+            sendDrag();
+            final GestureDescription.StrokeDescription up = swipeStoke.continueStroke(line(dragX, dragY, dragX, dragY), 0, 1, false);
+            swipeStoke = null;
+            showPointer(R.drawable.mouse_pointer);
+            return sendStroke(up);
         }
-        swipeStoke = swipeStoke.continueStroke(path, 0, 1, false);
-        GestureDescription.Builder builder = new GestureDescription.Builder();
-        builder.addStroke(swipeStoke);
-        swipeStoke = null;
-        showPointer(R.drawable.mouse_pointer);
-        return dispatchGesture(builder.build(), null, null);
+    }
+
+    private static Path line(int fromX, int fromY, int x, int y) {
+        final Path path = new Path();
+        path.moveTo(fromX, fromY);
+        if (x != fromX || y != fromY) path.lineTo(x, y);
+        return path;
     }
 
     /** The pointer's picture (pressed or not), changed on the main thread: drags start from the input thread. */
@@ -479,6 +529,10 @@ public class MouseReceiverService extends AccessibilityService {
     public static boolean scroll(double dx, double dy) {
         final MouseReceiverService service = instance;
         if (service == null) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            service.scrollBy((float) dx * SCROLL_PIXELS_PER_UNIT, (float) dy * SCROLL_PIXELS_PER_UNIT);
+            return true;
+        }
         service.pendingScrollX += (float) dx;
         service.pendingScrollY += (float) dy;
         if (!service.scrollFlushScheduled) {
@@ -488,6 +542,62 @@ public class MouseReceiverService extends AccessibilityService {
         return true;
     }
 
+    /** Wheel up (positive dy) shows earlier content: the finger moves down. */
+    @RequiresApi(api = Build.VERSION_CODES.O)
+    private void scrollBy(float dx, float dy) {
+        final Handler handler = runHandler;
+        if (handler == null) return; // not connected yet
+        synchronized (finger) {
+            if (swipeStoke != null) return; // a drag has the finger
+            scrollFinger.add(dx, dy);
+            if (scrolling) return;
+            scrolling = true;
+        }
+        handler.post(this::scrollFrame);
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.O)
+    private void scrollFrame() {
+        final WindowManager manager = windowManager;
+        final Handler handler = runHandler;
+        synchronized (finger) {
+            if (manager == null || handler == null || !scrollFinger.getBusy()) {
+                scrolling = false;
+                return;
+            }
+            final DisplayMetrics screen = new DisplayMetrics();
+            manager.getDefaultDisplay().getRealMetrics(screen);
+            moveScroll(scrollFinger.step(getX(), getY(), screen.widthPixels, screen.heightPixels, Math.round(SYSTEM_EDGE_DP * screen.density),
+                    ViewConfiguration.get(this).getScaledTouchSlop()));
+            handler.postDelayed(this::scrollFrame, ScrollFinger.FRAME_MS);
+        }
+    }
+
+    /** The strip along each side that belongs to Android's own gestures. */
+    private static final int SYSTEM_EDGE_DP = 40;
+
+    @RequiresApi(api = Build.VERSION_CODES.O)
+    private void moveScroll(ScrollFinger.Move move) {
+        if (move == null) return;
+        final Path path = line(move.getFromX(), move.getFromY(), move.getX(), move.getY());
+        final long ms = move.getLift() ? 1 : ScrollFinger.FRAME_MS - 2;
+        final GestureDescription.StrokeDescription stroke = move.getDown() || scrollStroke == null
+                ? new GestureDescription.StrokeDescription(path, 0, ms, !move.getLift())
+                : scrollStroke.continueStroke(path, 0, ms, !move.getLift());
+        scrollStroke = move.getLift() ? null : stroke;
+        if (!sendStroke(stroke)) {
+            scrollStroke = null;
+            scrollFinger.end();
+        }
+    }
+
+    /** Before anything else touches the screen, and when the session ends. */
+    private void endScroll() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        synchronized (finger) { moveScroll(scrollFinger.end()); }
+    }
+
+    /** Android 7 cannot keep a finger down from one gesture to the next: a swipe for each batch. */
     private void flushScroll() {
         scrollFlushScheduled = false;
         float dx = pendingScrollX * SCROLL_PIXELS_PER_UNIT;

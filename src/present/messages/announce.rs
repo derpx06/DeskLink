@@ -25,6 +25,9 @@ const REPOST_QUIET: Duration = Duration::from_secs(10);
 /// notification (an app posting both a child and a copy).
 const TWIN_QUIET: Duration = Duration::from_secs(5);
 
+/// The verdict on a change within [`AGAIN_AFTER`]: announced once that is over.
+const TOO_SOON: &str = "changed too soon";
+
 #[derive(Debug, Clone, Copy)]
 struct Seen {
     signature: u64,
@@ -164,7 +167,7 @@ impl Tracker {
                                 now.saturating_duration_since(at) < AGAIN_AFTER
                             }) =>
                         {
-                            Err("changed too soon")
+                            Err(TOO_SOON)
                         }
                         Some(known)
                             if known.shape == shape
@@ -199,12 +202,17 @@ impl Tracker {
                     }
                 });
                 // Remembered whatever the verdict: turning mirroring back on replays nothing.
+                // Except one that came too soon: a later look still finds it new.
                 let announce = verdict.is_ok();
+                let (sig_kept, shape_kept) = match (verdict, before) {
+                    (Err(TOO_SOON), Some(known)) => (known.signature, known.shape),
+                    _ => (sig, shape),
+                };
                 self.seen.insert(
                     unique_id.clone(),
                     Seen {
-                        signature: sig,
-                        shape,
+                        signature: sig_kept,
+                        shape: shape_kept,
                         at: if announce {
                             Some(now)
                         } else {
@@ -314,6 +322,22 @@ mod tests {
         let mut tracker = Tracker::default();
         assert_eq!(tracker.pass(&views, &|_| true, false, t0).len(), 3);
         assert!(tracker.pass(&views, &|_| true, false, t0).is_empty());
+    }
+
+    /// Two quick messages in one chat: the second is announced a moment later.
+    #[test]
+    fn a_second_quick_message_is_announced_a_moment_later() {
+        let t0 = Instant::now();
+        let at = |secs| t0 + Duration::from_secs(secs);
+        let mut tracker = Tracker::default();
+        let first = [view(&[("a", "hi", false)])];
+        let second = [view(&[("a", "are you there?", false)])];
+        assert_eq!(tracker.pass(&first, &|_| true, false, at(0)).len(), 1);
+        assert!(tracker.pass(&second, &|_| true, false, at(2)).is_empty());
+        let shown = tracker.pass(&second, &|_| true, false, at(5));
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].1.text, "are you there?");
+        assert!(tracker.pass(&second, &|_| true, false, at(10)).is_empty());
     }
 
     /// NOTIF-2: an id that leaves the list is handed back once, to withdraw

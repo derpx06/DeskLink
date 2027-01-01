@@ -5,7 +5,7 @@
 
 use super::*;
 
-/// The status line: "CONNECTED · WI-FI" (the round trip follows, in place:
+/// The status line: "Connected · Wi-Fi" (the round trip follows, in place:
 /// `hero-rtt`).
 fn status_words(device: &DeviceView) -> String {
     let words = Presentation::of(&DeviceView {
@@ -15,15 +15,15 @@ fn status_words(device: &DeviceView) -> String {
     match LinkState::of(device) {
         LinkState::Direct | LinkState::Relay => {
             let route = if words.detail.contains("internet") {
-                "INTERNET"
+                "internet"
             } else {
-                "WI-FI"
+                "Wi-Fi"
             };
-            format!("CONNECTED · {route}")
+            format!("Connected · {route}")
         }
-        LinkState::Connecting => "CONNECTING".to_string(),
-        LinkState::Checking => "CHECKING CONNECTION".to_string(),
-        LinkState::Offline => "OFFLINE".to_string(),
+        LinkState::Connecting => "Connecting".to_string(),
+        LinkState::Checking => "Checking connection".to_string(),
+        LinkState::Offline => "Offline".to_string(),
     }
 }
 
@@ -92,7 +92,7 @@ fn status_row(device: &DeviceView) -> gtk::Box {
         );
         let charging = battery.is_charging && live;
         let words = if charging {
-            format!("{}% · CHARGING", battery.current_charge)
+            format!("{}% · Charging", battery.current_charge)
         } else {
             format!("{}%", battery.current_charge)
         };

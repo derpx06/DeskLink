@@ -58,6 +58,7 @@ them all (`windows/DeskLink/Shell/After.cs`).
 | `state` | | The state now |
 | `look` | | Look for news now, not at the next tick |
 | `visible` | bool | A window is shown: news comes faster |
+| `watched` | bool | The open window was minimised (false) or is back: news comes slower, and it still counts as open |
 | `closed` | | The window was closed and DeskLink goes on |
 | `started_with` | its command line | DeskLink was started once more (Windows). True: that was files to send |
 | `send_files` | Mac only: the paths of files chosen in Finder | sends them as the right-click menus of the other systems do, and says in a message what became of it; refused while the switch for it is off |

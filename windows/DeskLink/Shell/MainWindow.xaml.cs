@@ -6,6 +6,7 @@ using DeskLink.Pages;
 using DeskLink.Theme;
 using DeskLink.Views;
 using Microsoft.UI.Composition.SystemBackdrops;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -84,7 +85,8 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += (_, closing) => { closing.Cancel = true; Leave(); };
         Look.Changed += Wear;
         Wear();
-        Place(1200, 800);
+        AppWindow.Changed += Moved;
+        PutBack();
         Open("home");
         Draw();
     }
@@ -101,8 +103,17 @@ public sealed partial class MainWindow : Window
     /// <summary>Shows the window, over the others, wherever it was.</summary>
     public void Raise()
     {
-        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } small) small.Restore();
+        var frame = AppWindow.Presenter as OverlappedPresenter;
+        if (frame?.State == OverlappedPresenterState.Minimized) frame.Restore();
+        // The screen it was on may be gone.
+        if (Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.None) is null)
+        {
+            if (frame?.State == OverlappedPresenterState.Maximized) frame.Restore();
+            PutBack();
+        }
         Front.Bring(this);
+        // Not before: it would show a window that is to stay by the clock.
+        if (grow) { grow = false; frame?.Maximize(); }
         Desk.Seen(true);
     }
 
@@ -123,6 +134,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Closing the window leaves DeskLink connected, by the clock.</summary>
     void Leave()
     {
+        KeepPlace();
         InFront = false;
         AppWindow.Hide();
         Desk.Seen(false);
@@ -151,14 +163,64 @@ public sealed partial class MainWindow : Window
         };
     }
 
-    /// <summary>Puts the window in the middle of its screen, this big in the screen's own scale and never bigger than it.</summary>
-    void Place(double wide, double high)
+    static readonly string PlaceFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskLink", "window");
+    /// <summary>Where it is when it fills no screen.</summary>
+    Windows.Graphics.RectInt32 place;
+    /// <summary><c>grow</c>: it is to fill its screen once it is shown.</summary>
+    bool full, grow, minimised;
+
+    /// <summary>It is open and not minimised.</summary>
+    public bool OnShow => AppWindow.IsVisible && !minimised;
+
+    void Moved(Microsoft.UI.Windowing.AppWindow window, Microsoft.UI.Windowing.AppWindowChangedEventArgs now)
     {
+        if (window.Presenter is not OverlappedPresenter { State: var state }) return;
+        if (state != OverlappedPresenterState.Minimized) full = state == OverlappedPresenterState.Maximized;
+        if (state == OverlappedPresenterState.Restored) place = new(window.Position.X, window.Position.Y, window.Size.Width, window.Size.Height);
+        if ((state == OverlappedPresenterState.Minimized) == minimised) return;
+        minimised = !minimised;
+        Desk.Watched(!minimised);
+    }
+
+    /// <summary>Writes down where the window is: the corner in real pixels, the size in the screen's own scale, whether it is full.</summary>
+    public void KeepPlace()
+    {
+        if (place.Width <= 0) return;
+        var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(PlaceFile)!);
+            File.WriteAllText(PlaceFile, FormattableString.Invariant($"{place.X} {place.Y} {Math.Round(place.Width / scale)} {Math.Round(place.Height / scale)} {(full || grow ? 1 : 0)}"));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write($"The window's place was not written down: {e.Message}"); }
+    }
+
+    /// <summary>Puts the window where it was; in the middle when that is not known.</summary>
+    void PutBack()
+    {
+        int[] was = [];
+        try { was = [.. File.ReadAllText(PlaceFile).Split(' ').Select(one => int.Parse(one, System.Globalization.CultureInfo.InvariantCulture))]; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or OverflowException) { }
+        if (was is [var x, var y, >= 200 and var wide, >= 200 and var high, var filled]) { Place(wide, high, new(x, y)); grow = filled == 1; }
+        else Place(1200, 800);
+    }
+
+    /// <summary>
+    /// Puts the window at <paramref name="corner"/>, or in the middle of its screen, this big in the screen's own scale. It is
+    /// always whole on a screen that is there.
+    /// </summary>
+    void Place(double wide, double high, Windows.Graphics.PointInt32? corner = null)
+    {
+        // First to its screen: the scale is that one's.
+        if (corner is { } first) AppWindow.Move(first);
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
         var (w, h) = ((int)Math.Min(wide * scale, area.Width), (int)Math.Min(high * scale, area.Height));
         KeepSize();
-        AppWindow.MoveAndResize(new(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h));
+        var (x, y) = corner is { } at
+            ? (Math.Clamp(at.X, area.X, area.X + area.Width - w), Math.Clamp(at.Y, area.Y, area.Y + area.Height - h))
+            : (area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2);
+        AppWindow.MoveAndResize(new(x, y, w, h));
     }
 
     double scaled;
@@ -294,7 +356,7 @@ public sealed partial class MainWindow : Window
         switch (what)
         {
             case "say": Say(value!.GetValue<string>()); break;
-            case "error": Fail(value!["words"]!.GetValue<string>(), (bool?)value["lasting"] == true); break;
+            case "error": Say(value!["words"]!.GetValue<string>(), InfoBarSeverity.Error, stays: (bool?)value["lasting"] == true); break;
             case "tell": Toasts.Take(value!); break;
             case "question": Dialogs.Bring(value.Deserialize(Wire.Default.Question)!); break;
             case "screen": ScreenWindow.Open(value!.GetValue<string>()); break;
@@ -308,18 +370,19 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>A failure, also when the window is not the one looked at. A lasting state is only in the window: it is no news each time.</summary>
-    void Fail(string words, bool lasting)
-    {
-        Say(words, InfoBarSeverity.Error, lasting);
-        if (!InFront && !lasting) Toasts.Show(new("desklink-error", "DeskLink", words, "normal", "desk_link", [], new("show-window", []), null));
-    }
+    (string Words, long At) last;
 
-    /// <summary>One line at the bottom that goes by itself, unless it <paramref name="stays"/> until it is closed.</summary>
+    /// <summary>
+    /// One line at the bottom that goes by itself, unless it <paramref name="stays"/> until it is closed. Windows shows it too
+    /// when this window is not the one looked at; a failure that stays is only in the window: it is no news each time.
+    /// </summary>
     public void Say(string words, InfoBarSeverity severity = InfoBarSeverity.Informational, bool stays = false)
     {
-        // Nobody sees a line in a window that is closed.
-        if (!AppWindow.IsVisible && severity != InfoBarSeverity.Error) { Toasts.Show(new("desklink-said", "DeskLink", words, "normal", "desk_link", [], new("show-window", []), null)); return; }
+        // The same words again within a moment, seen in the window or up as a notification still, pop up no second time.
+        var news = words != last.Words || Environment.TickCount64 - last.At > 5000;
+        last = (words, Environment.TickCount64);
+        if (news && !InFront && !(stays && severity == InfoBarSeverity.Error))
+            Toasts.Show(new(severity == InfoBarSeverity.Error ? "desklink-error" : "desklink-said", "DeskLink", words, "normal", "desk_link", [], new("show-window", []), null));
         // It is read when it opens; what takes its place is not, by itself.
         if (Said.IsOpen)
             (FrameworkElementAutomationPeer.FromElement(Said) ?? FrameworkElementAutomationPeer.CreatePeerForElement(Said))

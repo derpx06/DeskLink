@@ -153,26 +153,26 @@ pub(super) fn remember_endpoint(info: &DeviceInfo, port: u16) {
 const MAX_PERSISTED_ENDPOINTS: usize = 32;
 
 /// After a paired link authenticated from `ip`: remembers where the phone
-/// listens (that address and the port it announced), for the first dial
-/// after a restart. Only paired phones are kept (`trusted`), at most
-/// [`MAX_PERSISTED_ENDPOINTS`], written off the caller's thread.
+/// listens (that address and the port it announced, else the one remembered,
+/// else the first of the range), for the first dial after a restart. Only
+/// paired phones are kept (`trusted`; `None` leaves the others as they are),
+/// at most [`MAX_PERSISTED_ENDPOINTS`], written off the caller's thread.
 pub(super) fn persist_paired_endpoint(
     device_id: &str,
     ip: std::net::IpAddr,
-    trusted: std::collections::HashSet<String>,
+    trusted: Option<std::collections::HashSet<String>>,
 ) {
     // An emulator behind this computer's NAT arrives from this computer's
     // own address: that is not where it listens.
     if ip.is_unspecified() || is_own_address(ip, &own_addresses()) {
         return;
     }
-    let Some(port) = known_endpoints()
+    let port = known_endpoints()
         .lock()
         .ok()
         .and_then(|known| known.get(device_id).map(|(_, port)| *port))
-    else {
-        return;
-    };
+        .or_else(|| persisted_ip_port(device_id).map(|address| address.port()))
+        .unwrap_or(MIN_TCP_PORT);
     note_address(device_id, ip);
     // Tests share one endpoints file per process and prune it to the paired
     // set they give: a handshake test's own set erased the discovery tests'
@@ -187,12 +187,53 @@ pub(super) fn persist_paired_endpoint(
         .spawn(move || {
             // One writer at a time: two links authenticating together must
             // not interleave read-modify-write.
-            persist_endpoint(&device_id, SocketAddr::new(ip, port), &trusted);
+            let _writing = WRITING.lock().unwrap_or_else(|p| p.into_inner());
+            let trusted = trusted.unwrap_or_else(|| {
+                let mut all: std::collections::HashSet<String> =
+                    persisted_endpoints().into_keys().collect();
+                all.insert(device_id.clone());
+                all
+            });
+            persist_endpoint_locked(&device_id, SocketAddr::new(ip, port), &trusted);
         });
 }
 
+/// Links [`note_link`] remembers at once.
+const MAX_NOTED_LINKS: usize = 64;
+
+/// A link to `info` authenticated from `address`, where the phone listens on
+/// `port` if it said so. Not dialled for it: a pairing completed over the link
+/// makes it so ([`remember_paired_link`]).
+pub(super) fn note_link(info: &DeviceInfo, address: &str, port: Option<u16>) {
+    let Ok(ip) = address.parse::<std::net::IpAddr>() else {
+        return;
+    };
+    if let Ok(mut book) = addresses().lock() {
+        if book.links.len() >= MAX_NOTED_LINKS && !book.links.contains_key(&info.id) {
+            book.links.clear();
+        }
+        book.links.insert(info.id.clone(), (info.clone(), ip, port));
+    }
+}
+
+/// `device_id` was just paired over its current link: it is redialled where
+/// that link reached it, now and after a restart. Not under the config lock.
+pub(super) fn remember_paired_link(device_id: &str) {
+    let link = addresses()
+        .lock()
+        .ok()
+        .and_then(|book| book.links.get(device_id).cloned());
+    let Some((info, ip, port)) = link else {
+        return;
+    };
+    if let Some(port) = port {
+        remember_endpoint(&info, port);
+    }
+    persist_paired_endpoint(device_id, ip, None);
+}
+
 /// Serialises the read-modify-write of `endpoints.json` and its cache. Taken
-/// by [`persist_endpoint`] and [`unpersist_endpoint`] themselves.
+/// by [`persist_paired_endpoint`]'s thread and [`unpersist_endpoint`].
 static WRITING: Mutex<()> = Mutex::new(());
 
 /// Where each paired phone was last reachable, kept across restarts so the
@@ -251,7 +292,7 @@ pub(super) fn persisted_ip(device_id: &str) -> Option<std::net::IpAddr> {
 }
 
 /// The remembered addresses as of now: read once, then kept current by
-/// [`persist_endpoint`] (the redialer used to hold the snapshot from its
+/// [`persist_endpoint_locked`] (the redialer used to hold the snapshot from its
 /// start for ever, so an address learned later was never in it).
 fn persisted_snapshot() -> HashMap<String, SocketAddr> {
     let Ok(mut cached) = PERSISTED.lock() else {
@@ -260,14 +301,24 @@ fn persisted_snapshot() -> HashMap<String, SocketAddr> {
     cached.get_or_insert_with(persisted_endpoints).clone()
 }
 
+#[cfg(test)]
 fn persist_endpoint(
     device_id: &str,
     address: SocketAddr,
     trusted: &std::collections::HashSet<String>,
 ) {
-    // One read-modify-write of file and cache at a time: a concurrent change
-    // of another phone's address must not be overwritten by a stale snapshot.
     let _writing = WRITING.lock().unwrap_or_else(|p| p.into_inner());
+    persist_endpoint_locked(device_id, address, trusted);
+}
+
+/// One read-modify-write of file and cache at a time (the caller holds
+/// [`WRITING`]): a concurrent change of another phone's address must not be
+/// overwritten by a stale snapshot.
+fn persist_endpoint_locked(
+    device_id: &str,
+    address: SocketAddr,
+    trusted: &std::collections::HashSet<String>,
+) {
     let before = persisted_endpoints();
     let all = updated_endpoints(before.clone(), device_id, address, trusted);
     if let Ok(mut cached) = PERSISTED.lock() {
@@ -411,6 +462,9 @@ pub(super) fn own_addresses() -> Vec<std::net::IpAddr> {
 #[derive(Debug, Default)]
 pub(super) struct AddressBook {
     phones: HashMap<String, Vec<Address>>,
+    /// Where each phone's last authenticated link came from ([`note_link`]),
+    /// paired or not. An unpair leaves it: the link stays, and may pair again.
+    links: HashMap<String, (DeviceInfo, std::net::IpAddr, Option<u16>)>,
     /// This computer's own addresses ([`Self::set_own`]): never a phone's.
     own: Vec<std::net::IpAddr>,
 }
@@ -736,7 +790,9 @@ pub(super) fn note_candidate_address(device_id: &str, ip: std::net::IpAddr) {
 ///
 /// Heard from this run (`known`): its address and port. Otherwise, after a
 /// restart before any beacon, the address remembered from last time
-/// (`persisted`), with what the trust store says about the phone.
+/// (`persisted`), with what the trust store says about the phone. No port
+/// known: the first of the range, where a phone nearly always listens (a wrong
+/// guess is one refused dial, then the address's backoff).
 fn redial_targets(
     devices: &HashMap<String, DeviceView>,
     known: &HashMap<String, (DeviceInfo, u16)>,
@@ -757,7 +813,7 @@ fn redial_targets(
         let (info, port) = match (known.get(&device.id), persisted.get(&device.id)) {
             (Some((info, port)), _) => (info.clone(), *port),
             (None, Some(address)) => (paired_info(device), address.port()),
-            (None, None) => continue,
+            (None, None) => (paired_info(device), MIN_TCP_PORT),
         };
         // Every address it was seen on, newest first. The address on its
         // `DeviceView` and the remembered one are put in the book (when
@@ -936,7 +992,6 @@ impl DaemonWorker {
                                     &config,
                                     &devices,
                                     &sessions,
-                                    &errors,
                                     &events,
                                     &last_connections,
                                 );
@@ -1262,7 +1317,6 @@ fn handle_identity_packet(
     config: &Arc<Mutex<Config>>,
     devices: &Arc<Mutex<HashMap<String, DeviceView>>>,
     sessions: &Arc<DeviceManager>,
-    errors: &Arc<Mutex<Vec<String>>>,
     events: &Arc<Mutex<Vec<DaemonEvent>>>,
     last_connections: &Arc<Mutex<HashMap<String, Instant>>>,
 ) {
@@ -1326,11 +1380,13 @@ fn handle_identity_packet(
             .and_then(|config| config.trusted_protocol_version(&info.id))
             .is_some_and(|trusted_version| trusted_version > info.protocol_version)
     {
-        push_error(
-            errors,
-            format!(
-                "Refusing downgraded protocol from {}: {}",
-                info.name, info.protocol_version
+        // Logged, not shown: a beacon is not authenticated, so anyone on the
+        // network could put these words in the window.
+        crate::device_links::limits::log_limited(
+            "downgraded-beacon",
+            &format!(
+                "[Daemon] Ignored a beacon of protocol {} for {}",
+                info.protocol_version, info.id
             ),
         );
         return;
@@ -1537,11 +1593,70 @@ mod tests {
         assert_eq!(
             dialled,
             [
+                ("no-port", "10.0.0.5".to_string(), 1716),
                 ("restarted", "10.0.0.7".to_string(), 1716),
                 ("unlinked", "10.0.0.3".to_string(), 1716)
             ],
-            "after a restart, the address remembered from last time"
+            "after a restart, the address remembered from last time; no port known, the first"
         );
+    }
+
+    /// A guessed port is a dial like any other: a wrong one waits longer each
+    /// time, and a phone that is not paired gets none.
+    #[test]
+    fn a_guessed_port_backs_off_and_is_for_paired_phones_only() {
+        let devices: HashMap<String, DeviceView> = [("paired", true), ("stranger", false)]
+            .map(|(id, trusted)| {
+                let view = DeviceView::from_info(&plain_info(id), "10.4.0.7".into(), trusted);
+                (id.to_string(), view)
+            })
+            .into();
+        let mut book = AddressBook::default();
+        let start = Instant::now();
+        let dialled = |book: &mut AddressBook, now| -> Vec<_> {
+            redial_targets(
+                &devices,
+                &HashMap::new(),
+                &HashMap::new(),
+                book,
+                now,
+                |_| true,
+            )
+            .into_iter()
+            .map(|(info, ip, port)| (info.id, ip, port))
+            .collect()
+        };
+        let guess = [("paired".to_string(), ip("10.4.0.7"), MIN_TCP_PORT)];
+        assert_eq!(dialled(&mut book, start), guess);
+        book.failed("paired", ip("10.4.0.7"), start);
+        assert!(dialled(&mut book, start).is_empty(), "refused: it waits");
+        assert_eq!(dialled(&mut book, start + address_backoff(1)), guess);
+    }
+
+    /// A first pairing: the link was a stranger's when it authenticated, so
+    /// nothing was remembered of it and the phone was never redialled.
+    #[test]
+    fn a_completed_pairing_makes_its_link_the_place_to_redial() {
+        let port = |id: &str| {
+            known_endpoints()
+                .lock()
+                .unwrap()
+                .get(id)
+                .map(|(_, port)| *port)
+        };
+        note_link(&plain_info("just-paired"), "10.4.0.2", Some(1719));
+        assert!(test_due("just-paired").is_empty(), "a stranger still");
+        assert_eq!(port("just-paired"), None);
+        remember_paired_link("just-paired");
+        assert_eq!(test_due("just-paired"), [ip("10.4.0.2")]);
+        assert_eq!(port("just-paired"), Some(1719));
+        // An older phone says no port: its address is kept, no port is made up.
+        note_link(&plain_info("old-paired"), "10.4.0.3", None);
+        remember_paired_link("old-paired");
+        assert_eq!(test_due("old-paired"), [ip("10.4.0.3")]);
+        assert_eq!(port("old-paired"), None);
+        remember_paired_link("never-linked");
+        assert!(test_due("never-linked").is_empty());
     }
     use crate::device_links::core::SessionLink;
 
@@ -2093,7 +2208,6 @@ mod tests {
             &Arc::new(Mutex::new(config)),
             &Arc::default(),
             &Arc::new(DeviceManager::new()),
-            &Arc::default(),
             &Arc::default(),
             &Arc::default(),
         );

@@ -3,7 +3,7 @@
 //! feature-ready, handover state, and taking signals and envelopes once.
 //!
 //! Sibling edges: `outcomes`. Outside: `webrtc` (the peer, handover, replay
-//! cache).
+//! cache, the desk's notices).
 
 use super::*;
 
@@ -195,31 +195,35 @@ impl DeviceManager {
         binding: &SessionBinding,
         packet: crate::device_links::packet::NetworkPacket,
     ) -> Result<bool, SessionError> {
-        self.with_session(binding, |session| {
+        let (queued, dropped) = self.with_session(binding, |session| {
             if session
                 .webrtc_handover
                 .as_ref()
                 .is_some_and(HandoverRuntime::features_ready)
             {
-                return false;
+                return (false, None);
             }
-            push_pending(session, Instant::now(), packet);
-            true
-        })
+            (true, push_pending(session, Instant::now(), packet))
+        })?;
+        tell_dropped(binding, dropped.as_slice(), TOO_MANY);
+        Ok(queued)
     }
 
     /// Queues a feature for a link that is feature-ready but quiet (silent on
     /// the data channel for a few seconds): the same bounded queue (64 entries,
-    /// 30 s, in order), drained by the daemon's tick once the phone answers
-    /// again, or by the next feature-ready edge if it was rebuilt instead.
+    /// 30 s, in order), drained by the peer worker (or the daemon's tick) once
+    /// the phone answers again, or by the next feature-ready edge if it was
+    /// rebuilt instead.
     pub fn queue_feature_while_quiet(
         &self,
         binding: &SessionBinding,
         packet: crate::device_links::packet::NetworkPacket,
     ) -> Result<(), SessionError> {
-        self.with_session(binding, |session| {
-            push_pending(session, Instant::now(), packet);
-        })
+        let dropped = self.with_session(binding, |session| {
+            push_pending(session, Instant::now(), packet)
+        })?;
+        tell_dropped(binding, dropped.as_slice(), TOO_MANY);
+        Ok(())
     }
 
     /// Puts entries a flush could not send back at the FRONT, in order, with
@@ -237,17 +241,23 @@ impl DeviceManager {
             .get_mut(&binding.device_id)
             .filter(|session| session.state != SessionState::Terminated)
             .ok_or(SessionError::UnknownSession)?;
-        {
-            for entry in entries.into_iter().rev() {
-                session.pending_features.push_front(entry);
-                if session.pending_features.len()
-                    > crate::device_links::core::device_session::PENDING_FEATURE_LIMIT
-                {
-                    // Newer entries are the ones that go (the flush's entries are older).
-                    session.pending_features.pop_back();
-                }
+        let mut dropped = Vec::new();
+        for entry in entries.into_iter().rev() {
+            session.pending_features.push_front(entry);
+            if session.pending_features.len()
+                > crate::device_links::core::device_session::PENDING_FEATURE_LIMIT
+            {
+                // Newer entries are the ones that go (the flush's entries are older).
+                dropped.extend(
+                    session
+                        .pending_features
+                        .pop_back()
+                        .map(|(_, packet)| packet),
+                );
             }
         }
+        drop(sessions);
+        tell_dropped(binding, &dropped, TOO_MANY);
         Ok(())
     }
 
@@ -300,21 +310,20 @@ impl DeviceManager {
         &self,
         binding: &SessionBinding,
     ) -> Vec<(Instant, crate::device_links::packet::NetworkPacket)> {
-        self.with_session(binding, |session| {
-            session
-                .pending_features
-                .drain(..)
-                .filter(|(queued_at, packet)| {
-                    let fresh = queued_at.elapsed()
-                        <= crate::device_links::core::device_session::PENDING_FEATURE_MAX_AGE;
-                    if !fresh {
-                        debug_log!("[DeskLink] Dropped stale queued {}", packet.packet_type);
-                    }
-                    fresh
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+        let (fresh, stale): (Vec<_>, Vec<_>) = self
+            .with_session(binding, |session| {
+                session
+                    .pending_features
+                    .drain(..)
+                    .partition(|(queued_at, _)| {
+                        queued_at.elapsed()
+                            <= crate::device_links::core::device_session::PENDING_FEATURE_MAX_AGE
+                    })
+            })
+            .unwrap_or_default();
+        let stale: Vec<_> = stale.into_iter().map(|(_, packet)| packet).collect();
+        tell_dropped(binding, &stale, TOO_LATE);
+        fresh
     }
 
     /// Revokes the local pairing state and every WebRTC object derived from
@@ -430,21 +439,86 @@ impl DeviceManager {
 }
 
 /// The one place the pending queue grows: bounded to `PENDING_FEATURE_LIMIT`
-/// (the oldest goes, and is logged), in order.
-fn push_pending(
+/// (the oldest goes, and is returned), in order.
+pub(super) fn push_pending(
     session: &mut crate::device_links::core::device_session::DeviceSession,
     at: Instant,
     packet: crate::device_links::packet::NetworkPacket,
-) {
+) -> Option<crate::device_links::packet::NetworkPacket> {
+    let mut dropped = None;
     if session.pending_features.len()
         >= crate::device_links::core::device_session::PENDING_FEATURE_LIMIT
     {
-        if let Some((_, dropped)) = session.pending_features.pop_front() {
-            debug_log!(
-                "[DeskLink] Queue full: dropped the oldest queued {}",
-                dropped.packet_type
-            );
-        }
+        dropped = session
+            .pending_features
+            .pop_front()
+            .map(|(_, packet)| packet);
     }
     session.pending_features.push_back((at, packet));
+    dropped
+}
+
+const TOO_MANY: &str = "too much was waiting to be sent";
+const TOO_LATE: &str = "the connection took too long to come back";
+
+/// Logs what the queue dropped, and tells the person once when any of it was
+/// something they did. Call without the sessions lock.
+fn tell_dropped(
+    binding: &SessionBinding,
+    dropped: &[crate::device_links::packet::NetworkPacket],
+    why: &str,
+) {
+    for packet in dropped {
+        debug_log!("[DeskLink] Dropped queued {}: {why}", packet.packet_type);
+    }
+    if let Some(message) = dropped_words(&binding.link.info.name, dropped, why) {
+        crate::device_links::webrtc::capture::notify(
+            crate::device_links::daemon::DaemonEvent::DeskNotice { message },
+        );
+    }
+}
+
+/// The notice for a batch of dropped packets; `None` when no person started any.
+pub(super) fn dropped_words(
+    name: &str,
+    dropped: &[crate::device_links::packet::NetworkPacket],
+    why: &str,
+) -> Option<String> {
+    match dropped
+        .iter()
+        .filter(|packet| person_started(packet))
+        .count()
+    {
+        0 => None,
+        1 => Some(format!(
+            "Something you sent to {name} did not go: {why}. Try again."
+        )),
+        count => Some(format!(
+            "{count} things you sent to {name} did not go: {why}. Try again."
+        )),
+    }
+}
+
+/// Whether a queued packet is something a person did (a copy, a reply, a ring),
+/// not a report or a request this program makes by itself.
+fn person_started(packet: &crate::device_links::packet::NetworkPacket) -> bool {
+    use crate::device_links::packet as p;
+    match packet.packet_type.as_str() {
+        p::PACKET_TYPE_PING
+        | p::PACKET_TYPE_CLIPBOARD
+        | p::PACKET_TYPE_SHARE_REQUEST
+        | p::PACKET_TYPE_LOCK_REQUEST
+        | p::PACKET_TYPE_FINDMYPHONE_REQUEST
+        | p::PACKET_TYPE_NOTIFICATION_REPLY
+        | p::PACKET_TYPE_NOTIFICATION_ACTION
+        | p::PACKET_TYPE_TELEPHONY_REQUEST
+        | p::PACKET_TYPE_HANDOFF => true,
+        // Not the first snapshot's request.
+        p::PACKET_TYPE_NOTIFICATION_REQUEST => packet.body.contains_key("cancel"),
+        // Not a status or cover request.
+        p::PACKET_TYPE_MPRIS_REQUEST => ["action", "SetPosition", "setVolume", "Seek"]
+            .iter()
+            .any(|key| packet.body.contains_key(*key)),
+        _ => false,
+    }
 }

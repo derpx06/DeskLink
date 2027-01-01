@@ -32,6 +32,7 @@ import androidx.core.content.edit
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TextStyle
 import org.desklink.mobile.R
+import org.desklink.mobile.plugins.mousepad.HardwareKeys
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -883,37 +884,50 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     /** Bumped by every key that does not come from the keyboard's text: its mirror then starts over. */
     private var keyEpoch = 0
 
+    private val hardwareKeys = HardwareKeys()
+
     private fun sendKey(keyCode: Int, event: KeyEvent?): Boolean {
         val s = screen ?: return false
         if (event != null) keyEpoch++
         stopSelection()
         toLive()
         val modifiers = host.takeModifiers()
+        // AltGr makes a character (@ on a German keyboard): it is not Alt then.
+        val altGr = event?.let { HardwareKeys.altGr(it) } ?: 0
+        val ctrl = modifiers.ctrl || event?.isCtrlPressed == true
+        val alt = modifiers.alt || (event?.isAltPressed == true && altGr == 0)
         val (cursorApp, keypadApp) = s.withEmulator { it.isCursorKeysApplicationMode to it.isKeypadApplicationMode }
         val bytes = TerminalKeys.key(
             keyCode,
-            ctrl = modifiers.ctrl || event?.isCtrlPressed == true,
-            alt = modifiers.alt || event?.isAltPressed == true,
+            ctrl = ctrl,
+            alt = alt,
             shift = event?.isShiftPressed == true,
             cursorApp = cursorApp,
             keypadApp = keypadApp,
         )
         if (bytes != null) {
+            hardwareKeys.clear()
             host.send(bytes)
             return true
         }
         // Ctrl and left Alt are applied by TerminalKeys, so they must not also change the character
         // (Alt+B would otherwise arrive as a composed symbol); right Alt stays for AltGr layouts.
         val meta = (event?.metaState ?: 0) and (KeyEvent.META_CTRL_MASK or KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON).inv()
-        val codePoint = (event?.getUnicodeChar(meta) ?: 0) and CODE_POINT_MASK
+        val typed = when {
+            altGr != 0 -> altGr
+            event == null -> 0
+            // A right Alt that makes nothing of this key: Alt with the plain character.
+            else -> event.getUnicodeChar(meta).takeIf { it != 0 } ?: event.getUnicodeChar(meta and KeyEvent.META_ALT_MASK.inv())
+        }
+        val codePoint = typed and CODE_POINT_MASK
         if (codePoint == 0 || !Character.isValidCodePoint(codePoint)) return false
-        host.send(
-            TerminalKeys.text(
-                String(Character.toChars(codePoint)),
-                modifiers.ctrl || event?.isCtrlPressed == true,
-                modifiers.alt || event?.isAltPressed == true,
-            ),
-        )
+        val text = if (ctrl || alt) {
+            hardwareKeys.clear()
+            String(Character.toChars(codePoint))
+        } else {
+            hardwareKeys.compose(typed) ?: return true // an accent, waiting for its letter
+        }
+        host.send(TerminalKeys.text(text, ctrl, alt))
         return true
     }
 
@@ -1026,7 +1040,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         private const val A11Y_CHARS = 2000
         private const val MENU_SELECT_ALL = 2
 
-        /** Strips the dead-key flag from `getUnicodeChar`; combining accents are not composed here. */
+        /** Strips the dead-key flag from `getUnicodeChar`. */
         private const val CODE_POINT_MASK = 0x7FFFFFFF
     }
 }

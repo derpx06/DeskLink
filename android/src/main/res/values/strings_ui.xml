@@ -549,6 +549,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item quantity="one">%2$s was offline: %1$d action was not sent</item>
         <item quantity="other">%2$s was offline: %1$d actions were not sent</item>
     </plurals>
+    <string name="notification_reply_not_sent">Your reply was not sent: the conversation is closed on the phone</string>
     <string name="outbound_not_sent">%1$s is busy: an action was not sent. Try again in a moment.</string>
     <string name="transfer_resuming">%1$s is paused. It continues when %2$s is back.</string>
     <string name="home_transfer_resuming">Resumes when back</string>
@@ -1134,7 +1135,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="remote_control_ask_again">Ask for control again</string>
     <string name="settings_unpair_row">Unpair %1$s…</string>
     <string name="bucket_restored_note">Restored: %1$s changed it after you deleted it</string>
-    <string name="home_update_deskLink">Update DeskLink on %1$s</string>
+    <string name="home_update_deskLink">Update DeskLink on %1$s or on this device, so both match</string>
     <string name="feature_stopped_title">Something stopped. Tap to restart</string>
     <string name="feature_stopped_summary">%1$s stopped and was turned off. Tap to start it again</string>
     <plurals name="bucket_confirm_add_title">

@@ -34,7 +34,7 @@ pub(super) fn glance_page(narrow: &dyn Fn(&gtk::Widget, &str, glib::Value)) -> W
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build(),
     );
-    let version = format!("DESKLINK · {}", env!("CARGO_PKG_VERSION"));
+    let version = format!("DeskLink · {}", env!("CARGO_PKG_VERSION"));
     let kicker = label(&version, &["dl-mono", "ob-kicker"]);
     kicker.set_valign(gtk::Align::Center);
     kicker.set_wrap(false);

@@ -58,8 +58,8 @@ fn vp8_threads(cores: usize) -> usize {
     }
 }
 
-/// Everything between a frame source and RTP: scale, convert, frame-rate
-/// cap, leaky queue, low-latency VP8, payloader — in that order.
+/// Everything between a frame source and RTP, linked as: frame-rate cap,
+/// scale, convert, size, leaky queue, low-latency VP8, payloader.
 ///
 /// Sharp text first (Phase 1c): the picture is scaled with Lanczos (or VA-API
 /// post-processing when the GPU has it) to the phone's own long side; the
@@ -162,8 +162,8 @@ pub(crate) fn encoder_chain(
             .build(),
     );
     encoder.set_property("deadline", 1i64);
-    // Negative: libvpx picks its own speed per frame to meet the real-time deadline on whatever CPU this is (as
-    // browsers do), instead of a fixed speed that dropped a quarter of the frames of a moving 1080p desktop here.
+    // Negative: always this speed, as browsers do on a computer. (Zero and up let libvpx choose one itself; that
+    // dropped a quarter of the frames of a moving 1080p desktop here.)
     encoder.set_property("cpu-used", -6i32);
     encoder.set_property("target-bitrate", START_BITRATE as i32);
     // Keyframes come on the decoder's request (throttled); this is only the

@@ -56,8 +56,18 @@ pub(super) fn does_nothing(on: bool) {
     if !on {
         return put_back();
     }
-    if store::lid().is_some() {
-        return;
+    if let Some(note) = store::lid() {
+        if parse(&note)
+            .is_some_and(|(plan, _)| active().is_some_and(|now| now.to_u128() == plan.to_u128()))
+        {
+            return;
+        }
+        // Another power plan is on (a battery saver, a maker's own tool): the one left gets its own choice back, and
+        // the one on now is asked to do nothing instead.
+        put_back();
+        if store::lid().is_some() {
+            return;
+        }
     }
     let Some((scheme, own)) = active().and_then(|scheme| Some((scheme, choice(&scheme)?))) else {
         return log("no lid setting to change");
@@ -79,14 +89,23 @@ pub(super) fn put_back() {
     let Some((scheme, own)) = store::lid().as_deref().and_then(parse) else {
         return;
     };
-    // Changed by the person meanwhile, plugged in or on battery: that one stands, the other goes back.
-    let now = choice(&scheme).unwrap_or((NOTHING, NOTHING));
-    let back = |now, own| if now == NOTHING { own } else { now };
-    let after = (back(now.0, own.0), back(now.1, own.1));
+    // The plan was deleted: there is nothing to put back, and its note must not stand in the way of the next one.
+    let Some(now) = choice(&scheme) else {
+        log("the power plan with the lid setting is gone");
+        let _ = store::keep_lid("");
+        return;
+    };
+    let after = given_back(now, own);
     if after != now && !choose(&scheme, after) {
         return log("the lid setting could not be put back; it is tried again at the next start");
     }
     let _ = store::keep_lid("");
+}
+
+/// Changed by the person meanwhile, plugged in or on battery: that one stands, the other goes back.
+fn given_back(now: (u32, u32), own: (u32, u32)) -> (u32, u32) {
+    let back = |now, own| if now == NOTHING { own } else { now };
+    (back(now.0, own.0), back(now.1, own.1))
 }
 
 trait Number {
@@ -114,6 +133,12 @@ fn parse(note: &str) -> Option<(GUID, (u32, u32))> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_choice_made_meanwhile_stands() {
+        assert_eq!(given_back((NOTHING, NOTHING), (1, 2)), (1, 2));
+        assert_eq!(given_back((3, NOTHING), (1, 2)), (3, 2));
+    }
 
     #[test]
     fn the_note_brings_the_setting_back() {

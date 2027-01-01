@@ -197,7 +197,15 @@ pub(crate) trait DesktopSession {
             // every step made each one a separate fling.
             PortalInputAction::Scroll(dx, dy) => self.pointer_axis(dx, dy, false),
             PortalInputAction::Key { keysym, pressed } => self.keyboard_keysym(keysym, pressed),
-            PortalInputAction::TypeText { text, modifiers } => type_text(self, &text, modifiers),
+            PortalInputAction::TypeText { text, modifiers } => {
+                if type_text(self, &text, modifiers)? > 0 {
+                    let thread = std::thread::current();
+                    if let Some(device_id) = thread.name().and_then(share_device) {
+                        tell_peer(device_id, NOT_TYPED);
+                    }
+                }
+                Ok(())
+            }
         }
     }
 
@@ -392,11 +400,42 @@ fn shifted(keysym: i32, mask: u32) -> (i32, u32) {
 /// The error a display's keyboard gives for a keysym no key types.
 pub(crate) const NO_KEY_TYPES: &str = "No key types keysym";
 
+/// What the peer is told when part of its text was left out.
+const NOT_TYPED: &str = "Some characters were not typed: no key on this computer's keyboard layout types them. Add a layout that has them in the computer's keyboard settings.";
+
+/// The peer of the share a thread runs, from its name (`share_worker` gives it).
+fn share_device(thread: &str) -> Option<&str> {
+    thread.strip_prefix("desklink-portal-")
+}
+
+/// Tells the person at the peer why their input did nothing, once a minute at most for each reason.
+pub(crate) fn tell_peer(device_id: &str, why: &'static str) {
+    type Told = (String, &'static str, std::time::Instant);
+    static TOLD: std::sync::Mutex<Vec<Told>> = std::sync::Mutex::new(Vec::new());
+    let Ok(mut told) = TOLD.lock() else {
+        return;
+    };
+    told.retain(|(_, _, at)| at.elapsed() < std::time::Duration::from_secs(60));
+    if told
+        .iter()
+        .any(|(device, said, _)| device == device_id && *said == why)
+    {
+        return;
+    }
+    told.push((device_id.to_string(), why, std::time::Instant::now()));
+    drop(told);
+    use crate::device_links::packet::{NetworkPacket, PACKET_TYPE_PING};
+    let mut packet = NetworkPacket::new(PACKET_TYPE_PING);
+    packet.set("message", why);
+    crate::device_links::desk_features::send(device_id, &packet);
+}
+
+/// Types `text`; how many characters no key here types, and were left out.
 fn type_text(
     portal: &(impl DesktopSession + ?Sized),
     text: &str,
     modifier_mask: u32,
-) -> Result<(), String> {
+) -> Result<usize, String> {
     let modifiers = modifier_keysyms(modifier_mask);
     let keysyms = text_keysyms(text);
     let mut skipped = 0usize;
@@ -431,7 +470,7 @@ fn type_text(
     if skipped > 0 {
         eprintln!("[DeskLink] {skipped} character(s) have no key on this keyboard layout and were skipped");
     }
-    Ok(())
+    Ok(skipped)
 }
 
 /// The keysyms that type `text`.
@@ -514,7 +553,7 @@ mod tests {
     #[test]
     fn a_character_no_key_types_is_skipped_and_the_rest_typed() {
         let keys = Keys(Default::default());
-        assert!(type_text(&keys, "a!b", 1).is_ok());
+        assert_eq!(type_text(&keys, "a!b", 1), Ok(1));
         let typed: Vec<i32> = keys
             .0
             .borrow()
@@ -523,6 +562,15 @@ mod tests {
             .map(|(keysym, _)| *keysym)
             .collect();
         assert_eq!(typed, vec![0x61, 0x62]);
+    }
+
+    /// The peer is told about what was left out by the name of the share's thread.
+    #[test]
+    fn a_shares_thread_is_named_for_its_device() {
+        assert_eq!(share_device("desklink-portal-abc"), Some("abc"));
+        assert_eq!(share_device("main"), None);
+        assert!(include_str!("coordinator/share_worker.rs")
+            .contains(r#".name(format!("desklink-portal-{device_id}"))"#));
     }
 
     #[test]

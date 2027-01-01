@@ -69,6 +69,45 @@ public final class DeskLinkVideoEncoderFactories {
         return new DefaultVideoEncoderFactory(new LowLatencyHardwareFactory(sharedContext, enableH264HighProfile));
     }
 
+    /**
+     * libwebrtc's decoders, hardware ones asked to hand on each frame as soon as it is decoded: otherwise a decoder may hold
+     * some back to save power, and the desk's screen is shown that much later.
+     */
+    public static VideoDecoderFactory createDecoders(EglBase.Context sharedContext) {
+        return new DefaultVideoDecoderFactory(new HardwareVideoDecoderFactory(sharedContext) {
+            @Nullable
+            @Override
+            public VideoDecoder createDecoder(VideoCodecInfo type) {
+                VideoDecoder decoder = super.createDecoder(type);
+                if (decoder instanceof AndroidVideoDecoder) {
+                    try {
+                        Field field = AndroidVideoDecoder.class.getDeclaredField("mediaCodecWrapperFactory");
+                        field.setAccessible(true);
+                        field.set(decoder, new LowLatencyCodecFactory());
+                    } catch (ReflectiveOperationException | RuntimeException e) {
+                        Logging.w(TAG, "Low-latency decoder configuration unavailable", e);
+                    }
+                }
+                return decoder;
+            }
+        });
+    }
+
+    /** The keys added to a decoder's format, for a decoder that says it can. */
+    static void applyLowLatencyDecoding(MediaFormat format) {
+        format.setInteger(MediaFormat.KEY_PRIORITY, 0);
+        format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
+    }
+
+    private static boolean decodesAtOnce(MediaCodecWrapper codec, MediaFormat format) {
+        try {
+            return Build.VERSION.SDK_INT >= 30 && codec.getCodecInfo().getCapabilitiesForType(format.getString(MediaFormat.KEY_MIME))
+                .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency);
+        } catch (RuntimeException unknown) {
+            return false;
+        }
+    }
+
     /** The keys added to an encoder's format; the original format is not modified. */
     static void applyLowLatency(MediaFormat format) {
         // Realtime scheduling priority (API 23).
@@ -210,23 +249,24 @@ public final class DeskLinkVideoEncoderFactories {
 
         @Override
         public void configure(MediaFormat format, Surface surface, MediaCrypto crypto, int flags) {
-            if (Build.VERSION.SDK_INT < 29 || (flags & MediaCodec.CONFIGURE_FLAG_ENCODE) == 0) {
+            boolean encodes = (flags & MediaCodec.CONFIGURE_FLAG_ENCODE) != 0;
+            if (Build.VERSION.SDK_INT < 29 || (!encodes && !decodesAtOnce(codec, format))) {
                 codec.configure(format, surface, crypto, flags);
                 return;
             }
             MediaFormat tuned = new MediaFormat(format);
-            applyLowLatency(tuned);
+            if (encodes) applyLowLatency(tuned); else applyLowLatencyDecoding(tuned);
             try {
                 codec.configure(tuned, surface, crypto, flags);
-                Logging.d(TAG, "Encoder configured for low latency: " + tuned);
+                Logging.d(TAG, "Codec configured for low latency: " + tuned);
             } catch (RuntimeException refused) {
                 // A codec may reject a key it does not know; it must still encode.
-                Logging.w(TAG, "Encoder refused low-latency keys; using defaults", refused);
+                Logging.w(TAG, "Codec refused low-latency keys; using defaults", refused);
                 codec.release();
                 try {
                     codec = factory.createByCodecName(name);
                 } catch (IOException e) {
-                    throw new IllegalStateException("Could not recreate encoder " + name, e);
+                    throw new IllegalStateException("Could not recreate codec " + name, e);
                 }
                 codec.configure(format, surface, crypto, flags);
             }

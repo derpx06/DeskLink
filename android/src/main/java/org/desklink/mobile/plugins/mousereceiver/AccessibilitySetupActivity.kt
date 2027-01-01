@@ -41,6 +41,8 @@ class AccessibilitySetupActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        // The "Fix Glide" notification brought the person here: its button does not take it away by itself.
+        androidx.core.app.NotificationManagerCompat.from(this).cancel(org.desklink.mobile.plugins.inputdevicesreceiver.FIX_GLIDE_ID)
         // Allow on a desk's Glide ask, with the service not running: the switch for that desk goes on (the person tapped
         // Allow), then the steps for the service below.
         if (savedInstanceState == null) intent.getStringExtra(EXTRA_ALLOW_GLIDE)?.let {

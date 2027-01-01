@@ -1350,7 +1350,7 @@ mod tests {
             };
             let first = chip();
             assert!(first.is_visible(), "a measured link shows the chip");
-            assert!(first.label().contains("9 MS"), "{}", first.label());
+            assert!(first.label().contains("9 ms"), "{}", first.label());
             assert!(first.has_css_class("dl-rtt-good"));
             assert!(first
                 .tooltip_text()
@@ -1360,12 +1360,12 @@ mod tests {
             settle();
             let again = chip();
             assert_eq!(again, first, "not rebuilt for a reading");
-            assert!(again.label().contains("87 MS") && again.has_css_class("dl-rtt-ok"));
+            assert!(again.label().contains("87 ms") && again.has_css_class("dl-rtt-ok"));
             assert!(!again.has_css_class("dl-rtt-good"));
             // Dozing: the word, not the stale number.
             window.imp().fake_devices.borrow_mut()[0].dozing = true;
             settle();
-            assert_eq!(chip().label(), "· SCREEN OFF");
+            assert_eq!(chip().label(), "· screen off");
             assert!(!chip().has_css_class("dl-rtt-ok"));
             // Checking connection: nothing.
             {

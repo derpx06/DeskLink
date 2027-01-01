@@ -313,6 +313,13 @@ impl Incoming {
                 .map_err(Ending::internal)?;
         }
         if header.offset < self.next_offset {
+            // A sender that fell back to its last acknowledged block sends again
+            // what is verified here: said again, or a file whose last blocks
+            // these are never ends.
+            let known = self.hashes.get(header.block_index as usize);
+            if let (true, Some(hash)) = (header.last_of_block, known) {
+                self.acknowledge(ctx, u64::from(header.block_index), hash);
+            }
             super::note_dropped("duplicate");
             return Ok(());
         }
@@ -354,6 +361,16 @@ impl Incoming {
         Ok(())
     }
 
+    /// Tells the sender that block `index` is verified.
+    fn acknowledge(&self, ctx: &Ctx<'_>, index: u64, hash: &[u8; 32]) {
+        if let Some(net) = ctx.net {
+            let mut ack = net.msg(FileAction::BlockAck, &self.id, &self.token);
+            ack.block_index = Some(index);
+            ack.sha256 = Some(hex(hash));
+            net.send(ack);
+        }
+    }
+
     /// The last frame of a block landed: compare, acknowledge or refuse.
     fn finish_block(&mut self, ctx: &Ctx<'_>, frame: &Frame<'_>) -> Result<(), Ending> {
         let index = u64::from(frame.header.block_index);
@@ -364,12 +381,7 @@ impl Incoming {
             .ok_or_else(|| Ending::internal("A file block had no hash"))?;
         if frame.trailer == Some(computed) {
             self.hashes.push(computed);
-            if let Some(net) = ctx.net {
-                let mut ack = net.msg(FileAction::BlockAck, &self.id, &self.token);
-                ack.block_index = Some(index);
-                ack.sha256 = Some(hex(&computed));
-                net.send(ack);
-            }
+            self.acknowledge(ctx, index, &computed);
             return Ok(());
         }
         // The block arrived damaged: dropped and asked for again, under a new
@@ -428,14 +440,25 @@ pub(super) fn room_refusal(
     already: u64,
     free: Option<u64>,
     held: u64,
-) -> Option<&'static str> {
-    let remaining = total.saturating_sub(already);
-    if free.is_some_and(|free| free < remaining.saturating_add(FREE_MARGIN_BYTES)) {
-        return Some("There is not enough free space on this computer for that file.");
+) -> Option<String> {
+    use crate::present::files::size_words;
+    let needed = total
+        .saturating_sub(already)
+        .saturating_add(FREE_MARGIN_BYTES);
+    if let Some(short) = free
+        .and_then(|free| needed.checked_sub(free))
+        .filter(|short| *short > 0)
+    {
+        return Some(format!(
+            "Not enough free space on this computer for that file. Free up at least {} (DeskLink keeps {} spare).",
+            size_words(short),
+            size_words(FREE_MARGIN_BYTES)
+        ));
     }
     if held.saturating_add(total) > super::store::MAX_PARTIAL_BYTES {
         return Some(
-            "Too many unfinished files from this device are waiting here. Finish or cancel them first.",
+            "Too many unfinished files from this device are waiting here. Finish or cancel them first."
+                .to_string(),
         );
     }
     None
@@ -642,8 +665,8 @@ impl Engine {
         // downloads may hold (a phone offering, cutting and offering again
         // grew them past the cap between the hourly sweeps).
         if let Err(words) = self.room_for(&net.wire.peer_device_id, &id, total) {
-            self.refused(&message, "no room for it", Some(words));
-            return refuse(code::REFUSED, Some(words));
+            self.refused(&message, "no room for it", Some(&words));
+            return refuse(code::REFUSED, Some(&words));
         }
         let now = Instant::now();
         // A transfer held from before (a restart, a cut link) is not new.
@@ -682,7 +705,7 @@ impl Engine {
 
     /// Whether `total` bytes more from `device_id` (transfer `id`) fit: see
     /// [`room_refusal`].
-    fn room_for(&self, device_id: &str, id: &str, total: u64) -> Result<(), &'static str> {
+    fn room_for(&self, device_id: &str, id: &str, total: u64) -> Result<(), String> {
         let already = self
             .store
             .part_path(id)
@@ -815,16 +838,20 @@ impl Engine {
         // (the acknowledgements may be on their way): the restart is at our own
         // count, and the sender is told it so that nothing verified is sent
         // again and nothing unverified is skipped.
-        let from = incoming.verified();
-        if incoming.restart_at(from, pass).is_err() {
-            return;
-        }
-        if start < from {
-            let mut position = net.msg(FileAction::BlockNack, &incoming.id, &incoming.token);
-            position.block_index = Some(from);
-            position.pass = Some(pass);
-            position.reason = Some(super::super::file_protocol::reason::LANE.to_string());
-            net.send(position);
+        // Unless the data channel's frames overtook this message: the stream is
+        // in place under that pass, and starting again would break it off.
+        if incoming.pass != pass || incoming.adopt_any {
+            let from = incoming.verified();
+            if incoming.restart_at(from, pass).is_err() {
+                return;
+            }
+            if start < from {
+                let mut position = net.msg(FileAction::BlockNack, &incoming.id, &incoming.token);
+                position.block_index = Some(from);
+                position.pass = Some(pass);
+                position.reason = Some(super::super::file_protocol::reason::LANE.to_string());
+                net.send(position);
+            }
         }
         incoming.on_lane = false;
         incoming.lane_serial = 0;
@@ -968,7 +995,11 @@ impl Engine {
             last_report: now,
             reported: 0,
         };
-        incoming.checkpoint_now(&self.store);
+        // A file of one block has nothing to resume from: no record of it is
+        // written (four flushes) until there is something to record.
+        if blocks > 0 || incoming.blocks_total > 1 {
+            incoming.checkpoint_now(&self.store);
+        }
         // A clipboard image or a synced file is not a download: no row on the
         // Transfers page (a synced file has the Bucket's own).
         let row = row_for(

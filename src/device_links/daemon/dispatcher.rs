@@ -5,8 +5,7 @@
 //! the one policy gate used before any handler mutates device state.
 
 use crate::device_links::core::{DeviceManager, SessionBinding};
-use crate::device_links::device_info::DeviceInfo;
-use crate::device_links::features::{is_webrtc_feature, peer_sends};
+use crate::device_links::features::{is_webrtc_feature, peer_sends, FeatureRegistry};
 use crate::device_links::packet::{
     NetworkPacket, PACKET_TYPE_IDENTITY, PACKET_TYPE_PAIR, PACKET_TYPE_WEBRTC_SIGNAL_V1,
 };
@@ -74,7 +73,6 @@ impl SharedPacketDispatcher {
         source: PacketSource,
         binding: &SessionBinding,
         sessions: &DeviceManager,
-        local_info: &DeviceInfo,
         packet: &NetworkPacket,
     ) -> Result<(), DispatchError> {
         let is_bootstrap = matches!(
@@ -146,8 +144,9 @@ impl SharedPacketDispatcher {
         {
             return Err(DispatchError::FeatureNotEnabled);
         }
-        if !local_info
-            .incoming_capabilities
+        // Fixed for the process: reading it never waits for the settings.
+        if !FeatureRegistry::desktop()
+            .incoming_capabilities()
             .iter()
             .any(|capability| capability == &packet.packet_type)
         {
@@ -170,10 +169,6 @@ mod tests {
     use crate::device_links::webrtc::{HandoverRuntime, WebRtcWireBinding};
 
     use super::*;
-
-    fn local() -> DeviceInfo {
-        DeviceInfo::local("d".repeat(32), "DeskLink".to_string())
-    }
 
     fn paired_binding(manager: &DeviceManager, peer_capabilities: Vec<String>) -> SessionBinding {
         let mut link = SessionLink::test_placeholder("p1");
@@ -209,7 +204,6 @@ mod tests {
             PacketSource::LanBootstrap,
             &binding,
             &manager,
-            &local(),
             &NetworkPacket::new(PACKET_TYPE_CLIPBOARD),
         )
         .unwrap_err();
@@ -226,7 +220,6 @@ mod tests {
             PacketSource::WebRtc,
             &binding,
             &manager,
-            &local(),
             &NetworkPacket::new(PACKET_TYPE_PAIR),
         )
         .unwrap_err();
@@ -245,7 +238,6 @@ mod tests {
                 PacketSource::LanBootstrap,
                 &binding,
                 &manager,
-                &local(),
                 &NetworkPacket::new(PACKET_TYPE_CLIPBOARD),
             )
             .unwrap_err(),
@@ -277,7 +269,6 @@ mod tests {
                 PacketSource::LanBootstrap,
                 &binding,
                 &manager,
-                &local(),
                 &packet,
             )
             .unwrap_err(),
@@ -287,7 +278,6 @@ mod tests {
             PacketSource::WebRtc,
             &binding,
             &manager,
-            &local(),
             &packet,
         )
         .is_ok());
@@ -322,14 +312,7 @@ mod tests {
             packet.set("key", "x");
             for source in [PacketSource::WebRtc, PacketSource::LanBootstrap] {
                 assert!(
-                    SharedPacketDispatcher::authorize(
-                        source,
-                        &binding,
-                        &manager,
-                        &local(),
-                        &packet
-                    )
-                    .is_err(),
+                    SharedPacketDispatcher::authorize(source, &binding, &manager, &packet).is_err(),
                     "{name} over {source:?}"
                 );
             }
@@ -358,7 +341,6 @@ mod tests {
             PacketSource::WebRtc,
             &binding,
             &manager,
-            &local(),
             &NetworkPacket::new(PACKET_TYPE_PING),
         )
         .is_ok());
@@ -395,7 +377,6 @@ mod tests {
                     PacketSource::WebRtc,
                     &binding,
                     &manager,
-                    &local(),
                     &NetworkPacket::new(packet_type),
                 )
                 .is_ok(),
@@ -427,7 +408,6 @@ mod tests {
             PacketSource::WebRtc,
             &binding,
             &manager,
-            &local(),
             &packet,
         )
         .is_ok());
@@ -436,7 +416,6 @@ mod tests {
                 PacketSource::LanBootstrap,
                 &binding,
                 &manager,
-                &local(),
                 &packet,
             )
             .unwrap_err(),
@@ -456,7 +435,6 @@ mod tests {
                 PacketSource::LanBootstrap,
                 &binding,
                 &manager,
-                &local(),
                 &packet,
             )
             .unwrap_err(),

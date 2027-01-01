@@ -4,6 +4,7 @@
 //! `peer_connection::tests`.
 
 use super::*;
+use std::time::{Duration, Instant};
 
 /// The phone's H.264 never goes to a decoder that holds each frame until the next one
 /// (`vah264dec`, measured 197 ms a frame at 5 fps) while another decoder can take it.
@@ -25,6 +26,25 @@ fn windows_capture_is_asked_for_the_viewers_frame_rate() {
     // PipeWire and the helper's pictures keep their own pace.
     assert_eq!(rate("pipewiresrc", 60), None);
     assert_eq!(rate("appsrc", 60), None);
+}
+
+#[test]
+fn a_still_screen_is_sent_until_it_is_sharp_and_then_now_and_then() {
+    let start = Instant::now();
+    let at = |frame: u64| start + Duration::from_millis(frame * 1000 / 60);
+    let mut repeats = super::desktop_capture::Repeats::default();
+    assert!(
+        (0..30).all(|frame| repeats.wants(false, at(frame))),
+        "it moves: every one"
+    );
+    let still = (30..150)
+        .filter(|frame| repeats.wants(true, at(*frame)))
+        .count();
+    assert!(
+        (18..=22).contains(&still),
+        "ten, and five a second: {still}"
+    );
+    assert!(repeats.wants(false, at(150)), "a change goes out at once");
 }
 
 #[test]
@@ -701,6 +721,9 @@ fn desktop_capture_dimensions_preserve_aspect_and_bound_encoding_cost() {
     assert!(stream_dimensions(0, 1080, 1280).is_err());
 }
 
+/// Decoder, converter and sink; on Windows also the queue that keeps only the newest picture.
+const CHAIN: usize = if cfg!(windows) { 4 } else { 3 };
+
 /// The decode chain goes, and the pad is parked on a fakesink rather than
 /// left unlinked (RTP into an unlinked pad kills webrtcbin's receive path).
 fn is_parked(pad: &gst::Pad) -> bool {
@@ -719,7 +742,7 @@ fn stopping_an_inbound_stream_removes_its_decode_chain_and_parks_the_pad() {
     let source_pad = source.static_pad("src").unwrap();
     let stream = attach_incoming_video(&pipeline, &source_pad).unwrap();
     publish_stream("phone-stop", stream);
-    assert_eq!(pipeline.children().len(), 4);
+    assert_eq!(pipeline.children().len(), 1 + CHAIN);
 
     clear_stream("phone-stop");
 
@@ -771,7 +794,7 @@ fn a_stopped_view_is_shown_again_on_the_same_pad() {
     assert!(stream_for("phone-again").is_some());
     assert_eq!(
         pipeline.children().len(),
-        4,
+        1 + CHAIN,
         "decode chain back, fakesink gone"
     );
     assert!(!is_parked(&source_pad));
@@ -796,7 +819,7 @@ fn replacing_an_inbound_stream_stops_the_previous_decode_chain() {
     publish_stream("phone-replace", second);
 
     // first chain replaced by a parking fakesink; second chain live.
-    assert_eq!(pipeline.children().len(), 6);
+    assert_eq!(pipeline.children().len(), 3 + CHAIN);
     assert!(is_parked(&first_pad));
     clear_stream("phone-replace");
     assert_eq!(pipeline.children().len(), 4);

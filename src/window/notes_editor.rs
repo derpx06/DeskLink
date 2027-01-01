@@ -870,9 +870,10 @@ impl Editor {
         self.snapshot.replace(None);
         self.work.set(None);
         self.ensure_tags(&self.body.buffer(), self.side.get());
+        // Before the restyle, which finds them again in this note.
+        self.find.matches.borrow_mut().clear();
         self.restyle();
         self.loading.set(false);
-        self.find.matches.borrow_mut().clear();
         self.refresh_chips();
         self.sync_share();
         self.refresh_atts();
@@ -987,6 +988,7 @@ impl Editor {
         self.title.set_editable(!trashed);
         self.body.set_editable(!trashed);
         self.tools.set_sensitive(!trashed);
+        self.find.replace.set_sensitive(!trashed);
         self.pin.set_sensitive(!trashed);
         self.reminder_button.set_sensitive(!trashed);
         self.delete.set_visible(!trashed);
@@ -1092,7 +1094,7 @@ impl Editor {
         self.cancel_save();
         self.dirty.set(true);
         self.sync_share();
-        self.saved.set_label("SAVING…");
+        self.saved.set_label("Saving…");
         self.saved.set_tooltip_text(None);
         let editor = Rc::downgrade(self);
         let source = glib::timeout_add_local_once(SAVE_AFTER, move || {
@@ -1222,6 +1224,9 @@ impl Editor {
     }
 
     fn replace_line(self: &Rc<Self>, line: i32, old: &str, new: &str) {
+        if !self.body.is_editable() {
+            return;
+        }
         let buffer = self.body.buffer();
         let (Some(mut start), Some(mut end)) = (
             buffer.iter_at_line(line),
@@ -1642,6 +1647,10 @@ impl Editor {
     }
 
     fn apply(&self, edit: &Edit) {
+        // A note in the trash: read-only stops the person's typing, not this.
+        if !self.body.is_editable() {
+            return;
+        }
         let buffer = self.body.buffer();
         buffer.begin_user_action();
         let mut start = buffer.iter_at_offset(edit.start as i32);
@@ -2099,6 +2108,11 @@ impl Editor {
             }
             return false;
         }
+        // Read-only: only copying is ours, the rest is the text view's.
+        let copying = ctrl && !alt && !shift && key.to_lower() == gdk::Key::c;
+        if !self.body.is_editable() && !copying {
+            return false;
+        }
         if ctrl && !alt {
             let base = key.to_lower();
             match (base, shift) {
@@ -2230,7 +2244,11 @@ impl Editor {
         let buffer = self.body.buffer();
         buffer.remove_tag_by_name("find", &buffer.start_iter(), &buffer.end_iter());
         let query = self.find.entry.text();
-        let found = md::find_all(&self.text(), &query, self.find.case.is_active());
+        let text = self.text();
+        let found = outside_refs(
+            &text,
+            md::find_all(&text, &query, self.find.case.is_active()),
+        );
         for (a, b) in &found {
             buffer.apply_tag_by_name(
                 "find",
@@ -2306,7 +2324,7 @@ impl Editor {
 
     fn replace_all(self: &Rc<Self>) {
         let matches = self.find.matches.borrow().clone();
-        if matches.is_empty() {
+        if matches.is_empty() || !self.body.is_editable() {
             return;
         }
         let with = self.find.replace.text().to_string();
@@ -2640,6 +2658,27 @@ mod tests {
         editor.refresh_caret();
     }
 
+    /// Find and Replace never touch the hidden line behind an attachment, and
+    /// Find still has its matches after another note is opened.
+    #[test]
+    fn replace_leaves_attachments_alone_and_find_follows_the_note() {
+        crate::test_display::run(|| {
+            let line = format!("![desk.png](desklink-attachment:{})", "be10".repeat(16));
+            assert!(notes::parse_ref(&line).is_some());
+            let editor = editor();
+            editor.load(Some(&note(&format!("a desk\n{line}\ndesk b"))));
+            editor.find.entry.set_text("desk");
+            editor.refresh_find(true);
+            assert_eq!(editor.find.matches.borrow().len(), 2);
+            editor.find.replace.set_text("table");
+            editor.replace_all();
+            assert_eq!(editor.text(), format!("a table\n{line}\ntable b"));
+            editor.find.bar.set_reveal_child(true);
+            editor.load(Some(&note("one desk")));
+            assert_eq!(editor.find.matches.borrow().len(), 1);
+        });
+    }
+
     /// A trashed note is read-only under its banner; restoring it (a later
     /// load) makes it editable again.
     #[test]
@@ -2653,6 +2692,20 @@ mod tests {
             editor.load(Some(&trashed));
             assert!(editor.trash_bar.property::<bool>("visible") && !editor.body.is_editable());
             assert!(!editor.title.is_editable() && !editor.delete.property::<bool>("visible"));
+            // DeskLink's own keys and the task boxes leave it alone too.
+            trashed.body = "- [ ] milk\n".into();
+            editor.load(Some(&trashed));
+            let buffer = editor.body.buffer();
+            buffer.place_cursor(&buffer.iter_at_offset(6));
+            for (key, state) in [
+                (gdk::Key::BackSpace, gdk::ModifierType::empty()),
+                (gdk::Key::_1, gdk::ModifierType::CONTROL_MASK),
+                (gdk::Key::b, gdk::ModifierType::CONTROL_MASK),
+            ] {
+                assert!(!editor.key(key, state));
+            }
+            editor.toggle_task(0);
+            assert_eq!(editor.text(), "- [ ] milk\n");
             editor.load(Some(&note("text")));
             assert!(!editor.trash_bar.property::<bool>("visible") && editor.body.is_editable());
             assert!(editor.delete.property::<bool>("visible"));
@@ -3012,16 +3065,30 @@ mod tests {
     }
 }
 
-/// Where the note stands, as the small line in capitals has it.
+/// The matches a person can see: the line behind an attachment's card is not
+/// text to find, and a Replace in it would cut the note off from its file.
+fn outside_refs(text: &str, mut found: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
+    let mut at = 0;
+    for line in text.split('\n') {
+        let end = at + line.chars().count();
+        if notes::parse_ref(line).is_some() {
+            found.retain(|(a, b)| *b <= at || *a >= end);
+        }
+        at = end + 1;
+    }
+    found
+}
+
+/// Where the note stands, for the small line under it.
 fn saved_words(ready_devices: usize) -> String {
-    crate::present::notes::saved_words(ready_devices).to_uppercase()
+    crate::present::notes::saved_words(ready_devices).to_string()
 }
 
 #[cfg(test)]
 mod saved_words_tests {
     #[test]
     fn synced_is_said_only_with_a_device_connected() {
-        assert!(super::saved_words(1).contains("SYNCED WITH"));
-        assert!(super::saved_words(0).contains("WHEN YOUR DEVICE CONNECTS"));
+        assert!(super::saved_words(1).contains("synced with"));
+        assert!(super::saved_words(0).contains("when your device connects"));
     }
 }

@@ -234,6 +234,7 @@ fun TrustedNetworksScreen(
     onAllowAll: (Boolean) -> Unit,
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
+    onLocationSettings: () -> Unit = {},
 ) {
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     org.desklink.mobile.ui.compose.screen.settings.SettingsFrame(title = stringResource(R.string.trusted_networks), onBack = onBack) {
@@ -258,6 +259,14 @@ fun TrustedNetworksScreen(
                 }
                 if (current != null && current !in networks) {
                     StadiumButton(stringResource(R.string.add_trusted_network, current), { onAdd(current) }, Modifier.fillMaxWidth(), style = DeskButtonStyle.Tonal, height = 48.dp)
+                }
+                // No name: not on Wi-Fi, or Location is off (Android hides the name then). Said, with the way to fix it.
+                if (current == null) {
+                    Text(
+                        stringResource(R.string.trusted_networks_no_name), color = tokens.textDim, style = DeskLinkType.rowSummary,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    )
+                    StadiumButton(stringResource(R.string.trusted_networks_location), onLocationSettings, Modifier.fillMaxWidth(), style = DeskButtonStyle.Tonal, height = 48.dp)
                 }
                 // Android 10+ gives the Wi-Fi name only to an app on screen.
                 if (android.os.Build.VERSION.SDK_INT >= 29) Text(

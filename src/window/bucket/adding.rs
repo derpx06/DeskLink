@@ -79,21 +79,25 @@ pub(super) fn accept_drops(target: &impl IsA<gtk::Widget>, device: &str, into: O
     let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
     let device = device.to_string();
     let into = into.map(str::to_string);
-    let shown = target.clone().upcast::<gtk::Widget>();
-    drop.connect_enter(move |_, _, _| {
+    // The widget comes from the controller each time: it owns these closures.
+    drop.connect_enter(move |drop, _, _| {
+        let Some(shown) = drop.widget() else {
+            return gdk::DragAction::COPY;
+        };
         shown.add_css_class("bucket-drop-hover");
         own_drop(&shown, Drag::Over);
         gdk::DragAction::COPY
     });
-    let shown = target.clone().upcast::<gtk::Widget>();
-    drop.connect_leave(move |_| {
+    drop.connect_leave(move |drop| {
+        let Some(shown) = drop.widget() else { return };
         shown.remove_css_class("bucket-drop-hover");
         own_drop(&shown, Drag::Left);
     });
-    let shown = target.clone().upcast::<gtk::Widget>();
-    drop.connect_drop(move |_, value, _, _| {
-        shown.remove_css_class("bucket-drop-hover");
-        own_drop(&shown, Drag::Dropped);
+    drop.connect_drop(move |drop, value, _, _| {
+        if let Some(shown) = drop.widget() {
+            shown.remove_css_class("bucket-drop-hover");
+            own_drop(&shown, Drag::Dropped);
+        }
         let Ok(list) = value.get::<gdk::FileList>() else {
             return false;
         };

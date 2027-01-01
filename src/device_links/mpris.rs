@@ -246,6 +246,23 @@ pub(crate) fn start() {
     });
 }
 
+/// Everything the phone shows, to tell a change. The position only while
+/// paused: playing, it moves by itself and has its own pace.
+fn shown_key(players: &[Player], current: Option<&Player>, art: Option<&str>) -> String {
+    let current = current.map(|player| Player {
+        position_ms: if player.playing {
+            0
+        } else {
+            player.position_ms
+        },
+        ..player.clone()
+    });
+    format!(
+        "{:?}|{current:?}|{art:?}",
+        players.iter().map(|p| &p.name).collect::<Vec<_>>()
+    )
+}
+
 fn poll(from: &Players) {
     let players = players(from);
     let packet = {
@@ -263,14 +280,11 @@ fn poll(from: &Players) {
             .retain(|bus_name, _| players.iter().any(|player| &player.bus_name == bus_name));
         let current = active(&players, &shown.last_playing).cloned();
         let art = current.as_ref().and_then(current_art);
-        // What the phone shows, without the position: a change sends now.
-        let key = format!(
-            "{:?}|{:?}|{:?}",
-            players.iter().map(|p| &p.name).collect::<Vec<_>>(),
-            current
-                .as_ref()
-                .map(|p| (&p.name, &p.title, &p.artist, p.playing, p.volume, p.can_seek)),
-            art.as_ref().map(|art| &art.id)
+        // What the phone shows: a change sends now.
+        let key = shown_key(
+            &players,
+            current.as_ref(),
+            art.as_ref().map(|art| art.id.as_str()),
         );
         let position_due = current.as_ref().is_some_and(|player| player.playing)
             && shown
@@ -386,20 +400,16 @@ pub(crate) fn forget_art_sent(device_id: &str) {
     }
 }
 
-/// The player a request acts on: the one it names; else (or when that one
-/// has gone) the one playing, else the one that played last, else the first.
+/// The player a request acts on: the one it names, or none when that one has
+/// gone (its buttons must not work another); naming none, the one playing,
+/// else the one that played last, else the first.
 fn target<'a>(
     players: &'a [Player],
     requested: Option<&str>,
     last_playing: &HashMap<String, Instant>,
 ) -> Option<&'a Player> {
-    if let Some(name) = requested {
-        if let Some(player) = players.iter().find(|player| player.name == name) {
-            return Some(player);
-        }
-        debug_log!(
-            "[DeskLink] Media request for {name:?}, which is not running; using the active player"
-        );
+    if let Some(name) = requested.filter(|name| !name.is_empty()) {
+        return players.iter().find(|player| player.name == name);
     }
     active(players, last_playing).or(players.first())
 }
@@ -559,7 +569,8 @@ pub(crate) fn handle_request(device_id: &str, packet: &NetworkPacket) -> Result<
         from.act(&player.bus_name, Act::Volume(level))?;
         changed = true;
     }
-    // The state now (asked for, or just changed), not at the next poll.
+    // The state now (asked for, or just changed), not at the next poll. A
+    // phone that asked a closed player for something sees it go.
     refresh_and_send(&from, device_id);
     if changed && settle_wanted(device_id) {
         // Not on the desk thread: it serves every phone and feature. One
@@ -735,7 +746,7 @@ mod tests {
     }
 
     #[test]
-    fn a_request_for_a_player_that_is_gone_goes_to_the_active_one() {
+    fn a_request_for_a_player_that_is_gone_reaches_no_other() {
         let players = [player("Spotify", false), player("Firefox", true)];
         let none = HashMap::new();
         let name = |found: Option<&Player>| found.map(|player| player.name.clone());
@@ -743,25 +754,60 @@ mod tests {
             name(target(&players, Some("Spotify"), &none)),
             Some("Spotify".into())
         );
+        assert_eq!(name(target(&players, Some("VLC"), &none)), None);
         assert_eq!(
-            name(target(&players, Some("VLC"), &none)),
+            name(target(&players, None, &none)),
             Some("Firefox".into()),
             "playing"
         );
-        assert_eq!(name(target(&players, None, &none)), Some("Firefox".into()));
+        assert_eq!(
+            name(target(&players, Some(""), &none)),
+            Some("Firefox".into())
+        );
         let paused = [player("Spotify", false), player("Firefox", false)];
         let mut last = HashMap::new();
         last.insert("org.mpris.MediaPlayer2.Spotify".to_string(), Instant::now());
         assert_eq!(
-            name(target(&paused, Some("VLC"), &last)),
+            name(target(&paused, None, &last)),
             Some("Spotify".into()),
             "last active"
         );
         assert_eq!(
-            name(target(&paused, Some("VLC"), &HashMap::new())),
+            name(target(&paused, None, &HashMap::new())),
             Some("Firefox".into())
         );
-        assert!(target(&[], Some("VLC"), &none).is_none());
+        assert!(target(&[], None, &none).is_none());
+    }
+
+    /// A seek while paused, and buttons that come and go, reach the phone.
+    #[test]
+    fn what_the_phone_shows_of_a_paused_player_is_a_change() {
+        let key = |player: &Player| shown_key(std::slice::from_ref(player), Some(player), None);
+        let paused = player("Spotify", false);
+        let playing = player("Spotify", true);
+        let moved = |player: &Player| Player {
+            position_ms: 90_000,
+            ..player.clone()
+        };
+        assert_eq!(key(&paused), key(&paused.clone()));
+        assert_ne!(key(&paused), key(&moved(&paused)));
+        assert_eq!(key(&playing), key(&moved(&playing)), "it moves by itself");
+        for changed in [
+            Player {
+                can_go_next: true,
+                ..paused.clone()
+            },
+            Player {
+                album: "Another".into(),
+                ..paused.clone()
+            },
+            Player {
+                length_ms: 1,
+                ..paused.clone()
+            },
+        ] {
+            assert_ne!(key(&paused), key(&changed));
+        }
     }
 
     #[test]

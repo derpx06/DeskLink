@@ -435,8 +435,7 @@ pub(super) fn file_row(
             size_and_time(entry)
         } else {
             size_and_day(entry)
-        }
-        .to_uppercase(),
+        },
         &["dl-micro"],
     );
     if !list {
@@ -445,7 +444,7 @@ pub(super) fn file_row(
         sub.set_max_width_chars(1);
     }
     words.append(&name);
-    // "3.1 MB · 12 MIN AGO", in mono; who it was with is in the tooltip.
+    // "3.1 MB · 12 min ago", in mono; who it was with is in the tooltip.
     words.append(&sub);
     content.append(&words);
     let button = gtk::Button::builder()

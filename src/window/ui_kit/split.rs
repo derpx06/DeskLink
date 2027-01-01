@@ -364,6 +364,8 @@ impl Divider {
 /// where the split was (the split inside an overlay). The handle shows only
 /// while the split shows both panes.
 pub(crate) fn attach(split: &adw::NavigationSplitView, spec: &'static Spec) -> gtk::Overlay {
+    // The limits and the divider are in px; the default unit grows with the text and leaves the divider behind.
+    split.set_sidebar_width_unit(adw::LengthUnit::Px);
     let (weak, weak_apply) = (split.downgrade(), split.downgrade());
     let (divider, handle) = Divider::new(
         spec,

@@ -32,7 +32,7 @@ public sealed partial class FilesPage : Page
     {
         InitializeComponent();
         Cards.ItemsSource = Rows.ItemsSource = files;
-        follow.Tick += (_, _) => Follow();
+        follow.Tick += (_, _) => { if (App.Main.OnShow) Follow(); };
         minute.Tick += (_, _) => { listed = ""; Draw(); };
         Loaded += (_, _) => { Desk.Changed += Draw; minute.Start(); ShowView(); Draw(); };
         Unloaded += (_, _) => { Desk.Changed -= Draw; minute.Stop(); follow.Stop(); };

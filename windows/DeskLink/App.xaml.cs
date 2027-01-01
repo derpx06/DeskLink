@@ -33,19 +33,26 @@ public partial class App : Application
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         UnhandledException += (_, e) =>
         {
-            Log.Write($"Unhandled: {e.Exception}");
             // One thing that went wrong is said to the person and is no reason to end: the links and everything else go on.
             // Before there is a window there is nothing to keep, but a program that only vanishes explains nothing.
             if (Main is null)
             {
+                Log.Write($"Unhandled: {e.Exception}");
                 MessageBox(0, $"DeskLink could not start. Install it again; your devices, notes and settings stay.\n\n{e.Exception.Message}", "DeskLink", 0x10010);
                 Environment.Exit(1);
             }
             e.Handled = true;
-            // What goes wrong in here comes here again, without end: as DeskLink ends there is no window to say it in.
-            try { Main.Say(e.Exception is Engine.EngineException ? e.Exception.Message : "That did not work. Try it again; if it keeps happening, restart DeskLink."); }
-            catch (Exception also) { Log.Write($"Not said: {also.Message}"); }
+            Failed(e.Exception);
         };
+    }
+
+    /// <summary>Something went wrong that nobody expected: it is written down and said.</summary>
+    internal static void Failed(Exception problem)
+    {
+        Log.Write($"Unhandled: {problem}");
+        // What goes wrong in here comes here again, without end: as DeskLink ends there is no window to say it in.
+        try { Main.Say(problem is Engine.EngineException ? problem.Message : "That did not work. Try it again; if it keeps happening, restart DeskLink.", InfoBarSeverity.Error); }
+        catch (Exception also) { Log.Write($"Not said: {also.Message}"); }
     }
 
     /// <summary>Ends when the engine answers, or when it has said why it does not.</summary>
@@ -116,11 +123,14 @@ public partial class App : Application
             Main.Say($"DeskLink did not quit, so the open note is not lost. {Model.NoteDoing.Problem.TrimEnd('.')}. Go to another page and its text is copied.", InfoBarSeverity.Warning, stays: true);
             return;
         }
+        // A start from here on is a new DeskLink: this one would swallow it while it closes.
+        AppInstance.GetCurrent().UnregisterKey();
         tray?.Dispose();
         MediaKeys.Stop();
         Toasts.Stop();
         // What was copied here can still be pasted.
         Pasteboard.Keep();
+        Main.KeepPlace();
         Main.AppWindow.Hide();
         Engine.Desk.Stop();
         Current.Exit();

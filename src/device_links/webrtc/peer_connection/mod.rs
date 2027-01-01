@@ -84,12 +84,17 @@ pub enum PeerEvent {
         error: String,
     },
     Error(String),
+    /// A message on this reliable channel was dropped: the backlog was full.
+    Overflowed(WebRtcChannel),
+    /// Nothing happened on the wire: the worker is asked to look again now.
+    Wake,
     Closed,
 }
 
 /// Received bytes not yet handled, per data channel: a peer that floods,
 /// or a worker that stalls, cannot grow memory past this. Over it, a
-/// message is dropped (counted, logged).
+/// message is dropped (counted, logged) and, on a reliable channel, the
+/// connection is built again (see [`admit`]).
 ///
 /// File data has no bound here: a frame dropped from the middle of a stream
 /// would fail the transfer. The transfer manager bounds it instead
@@ -130,6 +135,26 @@ fn take_credit(
         backlog: Arc::clone(backlog),
         bytes,
     }))
+}
+
+/// [`take_credit`] for a message on `channel`. One dropped from a reliable
+/// channel is reported once (`told`); replaceable pointer motion is just dropped.
+fn admit(
+    channel: WebRtcChannel,
+    backlog: &Arc<std::sync::atomic::AtomicUsize>,
+    bytes: usize,
+    max: usize,
+    told: &AtomicBool,
+    events: &Sender<PeerEvent>,
+) -> Option<Arc<Credit>> {
+    let credit = take_credit(backlog, bytes, max);
+    if credit.is_none()
+        && channel != WebRtcChannel::InputRealtime
+        && !told.swap(true, Ordering::AcqRel)
+    {
+        let _ = events.send(PeerEvent::Overflowed(channel));
+    }
+    credit
 }
 
 /// A single GStreamer `webrtcbin` peer. It owns no DeskLink feature state: it
@@ -231,6 +256,12 @@ impl Held {
         let text = self.messages.pop_front()?;
         self.bytes -= text.len();
         Some(text)
+    }
+
+    /// Puts back what [`Self::next`] gave and the channel did not take.
+    pub(crate) fn put_back(&mut self, text: String) {
+        self.bytes += text.len();
+        self.messages.push_front(text);
     }
 }
 

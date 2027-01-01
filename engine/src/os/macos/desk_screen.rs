@@ -42,6 +42,13 @@ pub(super) use super::platform::NO_EXTEND;
 /// wait for the app's main thread while they start, which may be waiting for them.
 pub(crate) const PICTURE_SINK: &str = "appsink";
 
+pub(crate) struct OnTime;
+
+/// Held while a screen is shown or shared: timers are exact here anyway (Windows needs to be asked).
+pub(crate) fn on_time() -> OnTime {
+    OnTime
+}
+
 const PICTURE: &str = "desklink-picture";
 
 /// The phone's screen as this Mac shows it.

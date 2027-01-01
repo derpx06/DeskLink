@@ -49,13 +49,19 @@ class ScreenLinkMonitorTest {
     }
 
     @Test
-    fun aLanQueueNeverCostsFrameRateOrHitsTheFloorBeforeFiveSeconds() {
+    fun aLanQueueCostsFrameRateOnlyOnceTheLinkIsShownToBeWeak() {
         val monitor = ScreenLinkMonitor(4_000_000, 60)
         monitor.feed(6.0, 5)
         monitor.feed(400.0, 4)
         assertEquals(4_000_000, monitor.floor)
-        monitor.feed(400.0, 100)
+        monitor.feed(400.0, 3)
+        assertEquals(1_000_000, monitor.floor)
         assertEquals(60, monitor.fps)
+        monitor.feed(400.0, 100)
+        assertEquals("never below 30 there", 30, monitor.fps)
+        monitor.feed(8.0, 200)
+        assertEquals(60, monitor.fps)
+        assertEquals(4_000_000, monitor.floor)
     }
 
     @Test

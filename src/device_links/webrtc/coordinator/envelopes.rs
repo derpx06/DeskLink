@@ -695,13 +695,9 @@ pub(super) fn handle_peer_envelope(
             send_feature_ready_if_possible(binding, attempt_id, wire, sessions).map(|_| ())
         }
         HandoverControlKind::FeatureReady => {
-            sessions.with_webrtc_handover(binding, attempt_id, |handover| {
-                handover.mark_remote_feature_ready()
-            })?;
-            send_feature_ready_if_possible(binding, attempt_id, wire, sessions)?;
-            if sessions
-                .webrtc_features_ready(binding, attempt_id)
-                .map_err(|error| error.to_string())?
+            // False when an early feature already proved it: finished once only.
+            let became_ready = remote_feature_ready(binding, attempt_id, sessions)?;
+            if send_feature_ready_if_possible(binding, attempt_id, wire, sessions)? || became_ready
             {
                 finish_feature_ready(binding, sessions, devices, transfer_manager);
             }
@@ -760,7 +756,7 @@ pub(super) fn peer_degraded(
     Ok(())
 }
 
-/// Work for a peer's file and terminal thread.
+/// Work for one of a peer's lanes (files and terminals, or input).
 pub(super) type WorkJob = Box<dyn FnOnce() + Send>;
 
 /// Starts a peer's work thread (it ends with the worker that owns the
@@ -792,6 +788,62 @@ pub(super) fn spawn_work_lane_with(
     )
     .map_err(|error| format!("Could not start the peer's work thread: {error}"))?;
     Ok(sender)
+}
+
+/// Records the peer's readiness; true only when that made both sides ready.
+fn remote_feature_ready(
+    binding: &SessionBinding,
+    attempt_id: &str,
+    sessions: &Arc<DeviceManager>,
+) -> Result<bool, String> {
+    sessions.with_webrtc_handover(binding, attempt_id, |handover| {
+        let was_ready = handover.features_ready();
+        handover.mark_remote_feature_ready()?;
+        Ok(!was_ready && handover.features_ready())
+    })
+}
+
+/// Each channel is read on its own thread, so a feature the phone sent right
+/// after its `feature-ready` can get here first. A phone sends features only
+/// once it is ready, so the feature proves it. True when it made both sides
+/// ready. Only after our own `feature-ready`, which needs the peer verified
+/// and its capabilities confirmed; heartbeats and input prove nothing. The
+/// worker asks before handing the message on, so that the handover is
+/// finished before any lane handles a feature.
+pub(super) fn early_feature(
+    binding: &SessionBinding,
+    attempt_id: &str,
+    wire: &WebRtcWireBinding,
+    channel: WebRtcChannel,
+    bytes: &[u8],
+    sessions: &Arc<DeviceManager>,
+) -> Result<bool, String> {
+    let feature_channels = [
+        WebRtcChannel::Events,
+        WebRtcChannel::FileControl,
+        WebRtcChannel::Terminal,
+    ];
+    if !feature_channels.contains(&channel) {
+        return Ok(false);
+    }
+    let waiting = sessions.with_webrtc_handover(binding, attempt_id, |handover| {
+        Ok(handover.local_feature_ready() && !handover.features_ready())
+    })?;
+    if !waiting {
+        return Ok(false);
+    }
+    let envelope = WebRtcEnvelope::from_json(bytes)?;
+    envelope.validate(wire)?;
+    if envelope.channel != channel.label() {
+        return Ok(false);
+    }
+    if channel == WebRtcChannel::Events
+        && WebRtcPacketBridge::decode(wire, &envelope)?.packet_type
+            == crate::device_links::packet::PACKET_TYPE_HEARTBEAT
+    {
+        return Ok(false);
+    }
+    remote_feature_ready(binding, attempt_id, sessions)
 }
 
 /// What happens once, when both sides are feature-ready: the queued features

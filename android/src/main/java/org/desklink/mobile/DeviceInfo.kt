@@ -100,6 +100,11 @@ data class DeviceInfo(
             return a != b
         }
 
+        /** Say "update" only about a computer that is there and still cannot connect; one that is merely away is just away. */
+        @JvmStatic
+        fun updateNeeded(ready: Boolean, reachable: Boolean, own: String?, peer: String?): Boolean =
+            !ready && reachable && versionsSkew(own, peer)
+
         /** This process's restart epoch; see [instanceId]. */
         @JvmField
         val PROCESS_INSTANCE_ID: String = java.util.UUID.randomUUID().toString().replace("-", "")

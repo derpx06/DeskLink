@@ -271,6 +271,19 @@ fn a_rebuilt_pages_menu_is_freed() {
     });
 }
 
+/// A page that takes drops and a selection rectangle goes when it is redrawn.
+#[test]
+fn a_rebuilt_page_that_takes_drops_is_freed() {
+    crate::test_display::run(|| {
+        let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        adding::accept_drops(&page, "leak-phone", None);
+        rubber_band(&page);
+        let weak = page.downgrade();
+        drop(page);
+        assert!(weak.upgrade().is_none(), "the page outlived its redraw");
+    });
+}
+
 /// The header says how many are chosen while selecting.
 #[test]
 fn the_selection_title_counts() {

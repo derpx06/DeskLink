@@ -151,6 +151,7 @@ class PermissionsPlugin : Plugin() {
     }
 
     /** Feature-ready: the whole report, through delta resync (skipped when the peer's `have` holds this very rev). */
+    @Synchronized
     override fun onFeatureReady() {
         retryFixAsks()
         val report = LocalPermissions.report(context, device, liveAnswers())
@@ -162,13 +163,20 @@ class PermissionsPlugin : Plugin() {
      * Something this device allows changed: the report goes if its content differs from the last one sent. Never through the delta
      * check: a `have` belongs to the start of the link, and the peer may hold a rev this device has since left and come back to.
      */
+    @Synchronized // two at once could send the older state last
     fun sendReport() {
         if (!device.hasActiveWebRtcFeatureTransport) return
         val report = LocalPermissions.report(context, device, liveAnswers())
         FixNotices.reconcile(context, device, LocalHealth.req(LocalPermissions.facts(context, device)))
         if (report.rev == lastRev) return
         lastRev = report.rev
-        device.sendPacket(report.toPacket())
+        device.sendPacket(report.toPacket(), object : Device.SendPacketStatusCallback() {
+            override fun onSuccess() = Unit
+            // Not heard: the next look sends it again. (No lock: called from the sender's thread.)
+            override fun onFailure(e: Throwable) {
+                if (lastRev == report.rev) lastRev = null
+            }
+        })
     }
 
     /** A peer's `desklink.fix.request`: a prompt for the person (never a change), or `unsupported` in the next report. */

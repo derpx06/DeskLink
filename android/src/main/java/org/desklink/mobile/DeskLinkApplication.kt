@@ -209,6 +209,12 @@ class DeskLinkApplication : Application() {
         }
     }
 
+    /** Another language, dark mode or text size: the widgets and tiles are drawn anew too. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        org.desklink.mobile.ui.surfaces.DeskSurfaces.refresh(this)
+    }
+
     /** What start-up used to run in parallel at once, now one after the other on a worker; each step fails alone. */
     private fun housekeeping() {
         // The transfer history keeps 30 days: pruned once per start.
@@ -529,7 +535,10 @@ class DeskLinkApplication : Application() {
         }
 
         override fun pairingSuccessful() {
-            devices.values.forEach { device -> webRtcCoordinatorFor(device).beginIfSupported() }
+            devices.values.forEach { device ->
+                if (device.isPaired) org.desklink.mobile.backends.lan.LanLinkProvider.instance?.rememberPaired(device.deviceId)
+                webRtcCoordinatorFor(device).beginIfSupported()
+            }
             RelayLinkProvider.instance?.onTrustChanged()
             onDeviceListChanged()
         }
@@ -600,6 +609,8 @@ class DeskLinkApplication : Application() {
             }
             if (disconnectedCurrentSession) {
                 device?.setSessionTransport(null)
+                // The next link's first offer waits for the next coordinator: this one is closed and would refuse it.
+                device?.setControlPacketHandler(null)
                 ended = device?.let { webRtcCoordinators.remove(it.deviceId) }
             }
             }
@@ -728,6 +739,8 @@ class DeskLinkApplication : Application() {
         }.onFailure { error ->
             Log.e("DeskLink/Session", "Could not register the ${link.name} session", error)
         }
+        // The first thing the desk hears on the link: this phone is listening on it, and whether it dozes.
+        device.sendDozeState()
     }
 
     fun scheduleForDeletion(device: Device) {

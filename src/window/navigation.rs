@@ -884,7 +884,7 @@ fn build_splash() -> gtk::Box {
     column.append(
         &gtk::Label::builder()
             .label(format!(
-                "VERSION {} · PRIVATE ON YOUR WI-FI",
+                "Version {} · private on your Wi-Fi",
                 env!("CARGO_PKG_VERSION")
             ))
             .halign(gtk::Align::Center)

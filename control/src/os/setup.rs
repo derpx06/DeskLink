@@ -260,21 +260,58 @@ impl Parts {
 
     /// Copies them to where only an administrator can change them.
     fn put_in_place(self) -> Result<PathBuf, String> {
-        let say = |path: &Path, error: std::io::Error| format!("{}: {error}", path.display());
         std::fs::create_dir_all(&self.home).map_err(|error| say(&self.home, error))?;
+        let mut parts = Vec::new();
         for (part, mut file) in self.files {
-            let target = self.home.join(part);
-            // One still in use can be renamed, not overwritten.
-            if target.exists() && std::fs::remove_file(&target).is_err() {
-                let _ = std::fs::remove_file(target.with_extension("old"));
-                let _ = std::fs::rename(&target, target.with_extension("old"));
-            }
-            File::create_new(&target)
-                .and_then(|mut new| std::io::copy(&mut file, &mut new))
-                .map_err(|error| say(&target, error))?;
+            let new = self.home.join(part).with_extension("new");
+            let _ = std::fs::remove_file(&new);
+            File::create_new(&new)
+                .and_then(|mut to| std::io::copy(&mut file, &mut to))
+                .map_err(|error| say(&new, error))?;
+            parts.push(part);
         }
+        swap_in(&self.home, &parts)?;
         Ok(self.home.join(PROGRAM))
     }
+}
+
+fn say(path: &Path, error: std::io::Error) -> String {
+    format!("{}: {error}", path.display())
+}
+
+/// Puts each part's `.new` in its place: all of them, or, when one cannot be, none. Half of them would not start.
+fn swap_in(home: &Path, parts: &[&str]) -> Result<(), String> {
+    use std::fs::{remove_file, rename};
+    let mut done: Vec<(PathBuf, bool)> = Vec::new();
+    for part in parts {
+        let target = home.join(part);
+        let (new, old) = (target.with_extension("new"), target.with_extension("old"));
+        let _ = remove_file(&old);
+        let had = target.exists();
+        // One still in use can be renamed, not overwritten.
+        let away = if had { rename(&target, &old) } else { Ok(()) };
+        let swapped = away.and_then(|()| {
+            rename(&new, &target).inspect_err(|_| {
+                if had {
+                    let _ = rename(&old, &target);
+                }
+            })
+        });
+        if let Err(error) = swapped {
+            for (target, had) in done.iter().rev() {
+                let _ = remove_file(target);
+                if *had {
+                    let _ = rename(target.with_extension("old"), target);
+                }
+            }
+            return Err(say(&target, error));
+        }
+        done.push((target, had));
+    }
+    for (target, _) in done {
+        let _ = remove_file(target.with_extension("old"));
+    }
+    Ok(())
 }
 
 /// Asks the running helper to take itself away, and waits until it has. For the uninstaller.
@@ -382,4 +419,41 @@ pub(super) fn remove() {
         .creation_flags(0x0800_0000) // no window
         .current_dir(&system)
         .spawn();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_parts_are_changed_all_together_or_not_at_all() {
+        let home = std::env::temp_dir().join(format!("desklink-parts-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let put = |name: &str, words: &str| std::fs::write(home.join(name), words).unwrap();
+        let has = |name: &str| std::fs::read_to_string(home.join(name)).ok();
+        let parts = ["a.dll", "b.dll", "c.exe"];
+        for (name, words) in [
+            ("a.dll", "1"),
+            ("c.exe", "1"),
+            ("a.new", "2"),
+            ("b.new", "2"),
+        ] {
+            put(name, words);
+        }
+        // `c` has no new one.
+        assert!(swap_in(&home, &parts).is_err());
+        assert_eq!(has("a.dll").as_deref(), Some("1"));
+        assert_eq!(has("b.dll"), None);
+        assert_eq!(has("c.exe").as_deref(), Some("1"));
+
+        for name in ["a.new", "b.new", "c.new"] {
+            put(name, "3");
+        }
+        swap_in(&home, &parts).unwrap();
+        for name in parts {
+            assert_eq!(has(name).as_deref(), Some("3"));
+        }
+        assert_eq!(has("a.old"), None);
+        std::fs::remove_dir_all(&home).unwrap();
+    }
 }

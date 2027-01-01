@@ -38,6 +38,10 @@ class ClipboardPlugin : Plugin() {
             (PACKET_TYPE_CLIPBOARD) -> {
                 // A packet with no text (or an empty one) is not a copy: it must not blank the person's clipboard.
                 if ("content" !in np || content.isEmpty()) return false
+                if (olderThanOurs(np.getLong("copiedAgoMs", 0L), ClipboardListener.instance(context).ownCopyAt(), System.currentTimeMillis())) {
+                    Log.i(TAG, "clipboard: the computer's copy is older than this phone's, left alone")
+                    return true
+                }
                 ClipboardListener.instance(context).setText(content)
                 return true
             }
@@ -169,6 +173,12 @@ class ClipboardPlugin : Plugin() {
             val name = ready.ifEmpty { paired }.singleOrNull()?.name ?: context.getString(R.string.guide_your_computer)
             return context.getString(if (ready.isEmpty()) R.string.home_cant_reach else R.string.home_feature_off_for, name)
         }
+
+        /** Copies this close together are taken as they arrive (the desk allows the same). */
+        private const val CLOCK_MARGIN_MS = 10_000L
+
+        /** A desk copy made [agoMs] before [now] is older than this phone's own of [ours]. 0 is unknown (an older desk, or "Send clipboard"): never. */
+        fun olderThanOurs(agoMs: Long, ours: Long, now: Long): Boolean = agoMs > 0L && now - agoMs + CLOCK_MARGIN_MS < ours
 
         /** A desk that did not report its settings is given the benefit of the doubt. */
         fun ignores(settings: org.desklink.mobile.plugins.desksettings.DeskSettingsState?): Boolean = settings?.clipboard == false

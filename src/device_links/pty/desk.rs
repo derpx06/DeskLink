@@ -306,7 +306,14 @@ pub(super) fn serve(stream: UnixStream, host: &'static Host) -> Result<(), Strin
 /// the wait blocks nobody else.
 fn write_from_desk(session: &PtySession, bytes: &[u8]) -> bool {
     keep_writing(
-        || session.write_input(bytes),
+        || match session.write_input(bytes) {
+            // It may have been typed: never again (the window shows what arrived).
+            Err(error) if error == super::remote::INPUT_UNSURE => {
+                eprintln!("[DeskLink] {error}");
+                Ok(())
+            }
+            other => other,
+        },
         || session.finished().is_none() && !session.is_closed(),
     )
 }

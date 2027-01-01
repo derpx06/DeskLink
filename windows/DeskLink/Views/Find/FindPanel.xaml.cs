@@ -25,6 +25,7 @@ public sealed partial class FindPanel : UserControl
     Control? before;
     long opening;
     int shown, chosen;
+    bool reading, again, enter;
 
     public FindPanel()
     {
@@ -72,6 +73,9 @@ public sealed partial class FindPanel : UserControl
         if (IsOpen) return;
         try { Desk.Call("find_open", Desk.Current?.Id); }
         catch (Exception reason) when (reason is EngineException or DllNotFoundException) { App.Main.Say(reason.Message); return; }
+        // Those of the last time, until the new ones are there.
+        Rows.Children.Clear();
+        shown = 0;
         Visibility = Visibility.Visible;
         Place();
         Fill();
@@ -121,9 +125,31 @@ public sealed partial class FindPanel : UserControl
         Shut(back: true);
     }
 
-    void Fill()
+    /// <summary>Searches away from this thread; of what is typed meanwhile only the last is searched for, and drawn.</summary>
+    async void Fill()
     {
-        var found = Desk.Ask<Found>("find", box.Text)!;
+        again = true;
+        if (reading) return;
+        reading = true;
+        try
+        {
+            while (again && IsOpen)
+            {
+                again = false;
+                var words = box.Text;
+                var found = await Task.Run(() => Desk.Ask<Found>("find", words));
+                if (!again && IsOpen) Draw(found!);
+            }
+        }
+        catch (EngineException e) { enter = false; App.Main.Say(e.Message, InfoBarSeverity.Error); }
+        finally { reading = false; }
+        // Enter was pressed before its rows were there.
+        if (enter && IsOpen && shown > 0) Choose(made[chosen]);
+        enter = false;
+    }
+
+    void Draw(Found found)
+    {
         opening = found.Opening;
         Scope.Text = found.Scope;
         Count.Text = found.Count;
@@ -184,6 +210,7 @@ public sealed partial class FindPanel : UserControl
             case VirtualKey.Up: Move(chosen - 1); break;
             case VirtualKey.PageDown: Move(chosen + Screenful); break;
             case VirtualKey.PageUp: Move(chosen - Screenful); break;
+            case VirtualKey.Enter when reading: enter = true; break;
             case VirtualKey.Enter when shown > 0: Choose(made[chosen]); break;
             case VirtualKey.Escape: Shut(back: true); break;
             default: return;

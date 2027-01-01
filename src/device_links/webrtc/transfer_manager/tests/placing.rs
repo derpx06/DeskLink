@@ -262,6 +262,25 @@ fn two_same_name_receives_on_another_filesystem_both_succeed() {
     let _ = fs::remove_dir_all(&base);
 }
 
+/// Something in the way of the downloads folder stops the saving of a file,
+/// not the manager every connection starts with; it is saved once it is clear.
+#[test]
+fn an_unusable_downloads_folder_only_stops_the_saving() {
+    use crate::device_links::webrtc::transfer_manager::store::Store;
+    let base = scratch("no-downloads");
+    let downloads = base.join("DeskLink");
+    fs::create_dir_all(&base).unwrap();
+    fs::write(&downloads, b"a file, not a folder").unwrap();
+    let store = Store::new(base.join("state"), downloads.clone()).unwrap();
+    fs::write(store.part_path("held").unwrap(), b"bytes").unwrap();
+    assert!(store.publish("held", "a.bin", "a.bin").is_err());
+    assert_eq!(fs::read(&downloads).unwrap(), b"a file, not a folder");
+    fs::remove_file(&downloads).unwrap();
+    let path = store.publish("held", "a.bin", "a.bin").unwrap();
+    assert_eq!(fs::read(path).unwrap(), b"bytes");
+    let _ = fs::remove_dir_all(&base);
+}
+
 /// A name of 80 CJK letters (240 bytes) is a valid name, and its staging file
 /// is short: it can be received across filesystems.
 #[test]

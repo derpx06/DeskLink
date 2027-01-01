@@ -1166,6 +1166,7 @@ class WebRtcSessionCoordinator(
                     closeLocked()
                     resetLadder("inbound offer")
                     activeAttemptId = message.sessionAttemptId
+                    attemptStartedAt = SystemClock.elapsedRealtime()
                     lastPeerAttemptId = message.sessionAttemptId
                     activeBinding = binding
                     activeWireBinding = WebRtcWireBinding.fromAttempt(
@@ -1263,6 +1264,8 @@ class WebRtcSessionCoordinator(
             recoveryInProgress = false
         }
         recoveryExecutor.shutdownNow()
+        // Posted from here too: the cleanup thread may only get to it after the runner stopped taking work.
+        fileTransfers.close("WebRTC session closed")
         fileRunner.shutdown()
         transportCleanup.close()
         remoteActionExecutor.close()
@@ -1287,6 +1290,8 @@ class WebRtcSessionCoordinator(
             }
         }
         recoveryExecutor.shutdownNow()
+        // Posted from here too: the cleanup thread may only get to it after the runner stopped taking work.
+        fileTransfers.close("WebRTC session closed")
         fileRunner.shutdown()
         transportCleanup.close()
         remoteActionExecutor.close()
@@ -1400,6 +1405,7 @@ class WebRtcSessionCoordinator(
                     }
                     envelope.requireBoundTo(wire.peerDeviceId, wire.sessionId, wire.generation)
                     peerLiveness.onInbound(SystemClock.elapsedRealtime())
+                    finishByEarlyFeature(binding, attemptId, wire, envelope)
                     // Terminal traffic is routed before the replay cache: a busy terminal would
                     // wrap its 4096 entries in about a minute and evict every other feature's
                     // replay protection. Only control messages are recorded there (see below).
@@ -1729,10 +1735,7 @@ class WebRtcSessionCoordinator(
                 }
                 sendFeatureReady(binding, attemptId)
             }
-            WebRtcHandoverControlKind.FEATURE_READY -> {
-                handover.remoteFeatureReadyReceived = true
-                if (handover.localFeatureReadySent) completeFeatureReadyLocked(binding, attemptId, activeTransport)
-            }
+            WebRtcHandoverControlKind.FEATURE_READY -> remoteFeatureReadyLocked(binding, attemptId, activeTransport)
             WebRtcHandoverControlKind.DEGRADED -> {
                 activeTransport.advanceHandover(WebRtcHandoverMessage.DEGRADED)
                 terminalLinkEvent { terminal.onLinkLost(wire) }
@@ -1743,6 +1746,34 @@ class WebRtcSessionCoordinator(
             }
             WebRtcHandoverControlKind.CLOSE -> closeLocked()
         }
+    }
+
+    /** The desk is ready, by its feature-ready or by a feature that came first; the second of the two changes nothing. Caller holds [lock]. */
+    private fun remoteFeatureReadyLocked(binding: SessionBinding, attemptId: String, activeTransport: WebRtcTransport) {
+        if (handover.remoteFeatureReadyReceived) return
+        handover.remoteFeatureReadyReceived = true
+        if (handover.localFeatureReadySent) completeFeatureReadyLocked(binding, attemptId, activeTransport)
+    }
+
+    /**
+     * Channels are separate streams: with a packet lost, a feature the desk sent after its feature-ready can get here first.
+     * The desk sends features only once it is ready, so the feature proves it. Only from a verified desk whose capabilities
+     * are confirmed and after our own feature-ready; heartbeats and input prove nothing.
+     */
+    private fun finishByEarlyFeature(binding: SessionBinding, attemptId: String, wire: WebRtcWireBinding, envelope: WebRtcEnvelope) = synchronized(lock) {
+        val activeTransport = currentTransport(binding, attemptId)
+        if (handover.remoteFeatureReadyReceived || !handover.localFeatureReadySent || !handover.peerAuthenticated ||
+            activeTransport.handoverState() != WebRtcHandoverState.CAPABILITIES_CONFIRMED
+        ) return@synchronized
+        val feature = when (envelope.channel) {
+            WebRtcChannel.EVENTS.label -> WebRtcPacketBridge.decode(wire, envelope).type != DeskLinkProtocol.PACKET_TYPE_HEARTBEAT
+            WebRtcChannel.FILE_CONTROL.label, WebRtcChannel.TERMINAL.label -> {
+                envelope.validate(wire.peerDeviceId, wire.sessionId, wire.generation)
+                true
+            }
+            else -> false
+        }
+        if (feature) remoteFeatureReadyLocked(binding, attemptId, activeTransport)
     }
 
     /**
@@ -3097,6 +3128,8 @@ class WebRtcSessionCoordinator(
     }
 
     private fun startInitiatorLocked(binding: SessionBinding, iceServers: List<PeerConnection.IceServer>) {
+        // This attempt is what a pending rung was for: a claim still held would leave this attempt's own failure without a retry.
+        recovery.release()
         require(!closed) { "DeskLink WebRTC coordinator is closed" }
         val attemptId = UUID.randomUUID().toString()
         activeAttemptId = attemptId
@@ -3110,9 +3143,9 @@ class WebRtcSessionCoordinator(
         handover = HandoverRuntime()
         transport = createTransport(binding, attemptId, createLocalChannels = true, iceServers)
         publish("CreatingOffer", null)
-        if (transport?.createOffer() == true) {
-            armOfferWatchdogLocked(binding, attemptId)
-        } else {
+        // Armed first: an offer that could not even start is retried by it too.
+        armOfferWatchdogLocked(binding, attemptId)
+        if (transport?.createOffer() != true) {
             publish("Failed", "Could not start WebRTC offer creation")
         }
     }
@@ -3135,9 +3168,10 @@ class WebRtcSessionCoordinator(
     ) {
         val delay = synchronized(lock) {
             if (closed || !sessions.isCurrent(binding) || activeAttemptId != attemptId) return
+            // The claim first: without one nothing is scheduled here, so the attempt keeps its timers.
+            val claimed = recovery.claimDelayMillis() ?: return
             cancelDisconnectedGraceLocked()
             cancelOfferWatchdogLocked()
-            val claimed = recovery.claimDelayMillis() ?: return
             if (recovery.unavailable()) device.setWebRtcUnavailable(true)
             device.setWebRtcTransport(null)
             device.setWebRtcRecoveryPending(true)

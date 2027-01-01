@@ -334,8 +334,7 @@ pub(super) fn clipboard_from_phone_at(
                 return "ignored: this computer's clipboard is not empty";
             }
             // The probe can take seconds: a copy made here meanwhile (the poll
-            // saw it) is not overwritten. ponytail: the probe still runs on
-            // the packet path, once per connection (2 s at most).
+            // saw it) is not overwritten.
             if current_text().is_some_and(|current| !current.is_empty()) {
                 return "ignored: this computer's clipboard is not empty";
             }
@@ -708,6 +707,11 @@ impl DaemonWorker {
             // the selection is asked once per copy, not every second), and
             // when it was first seen.
             let mut examined: Option<(String, bool, u64)> = None;
+            // What the clipboard held when DeskLink started is old: it would
+            // replace a newer copy on the phone. `held` is its owner change.
+            let opened = Instant::now();
+            let mut first_look = true;
+            let mut held: Option<u64> = None;
             // Learn up front whether passwords can be recognised here, so the
             // Clipboard page can say so before anything is copied.
             record_detection(desk_clipboard::can_tell_passwords());
@@ -832,6 +836,16 @@ impl DaemonWorker {
                 // there, so the phone's text copied again later is news.
                 last.clear();
                 drop(last);
+                if held.is_some_and(|at| at != generation) {
+                    if opened.elapsed() < Duration::from_secs(5) {
+                        // The watcher telling of what was there already.
+                        held = Some(generation);
+                    } else {
+                        // Copied again: news.
+                        held = None;
+                        examined = None;
+                    }
+                }
                 if examined
                     .as_ref()
                     .is_none_or(|(text, ..)| *text != current_text)
@@ -852,6 +866,9 @@ impl DaemonWorker {
                     if !superseded(seen, REMOTE_AT.load(Ordering::Acquire)) {
                         LOCAL_COPY_AT.store(seen, Ordering::Release);
                     }
+                    held = (first_look && opened.elapsed() < Duration::from_secs(5))
+                        .then_some(generation);
+                    first_look = false;
                     examined = Some((current_text.clone(), secret, seen));
                 }
                 // A password, or the text a phone's newer copy replaced (still
@@ -859,6 +876,9 @@ impl DaemonWorker {
                 if examined.as_ref().is_some_and(|(_, secret, seen)| {
                     *secret || superseded(*seen, REMOTE_AT.load(Ordering::Acquire))
                 }) {
+                    continue;
+                }
+                if held.is_some() {
                     continue;
                 }
 
@@ -915,6 +935,10 @@ impl DaemonWorker {
                             }
                             let mut packet = NetworkPacket::new(PACKET_TYPE_CLIPBOARD);
                             packet.set("content", current_text.clone());
+                            // How long ago, not when: the two clocks may differ.
+                            if let Some((_, _, seen)) = &examined {
+                                packet.set("copiedAgoMs", now_ms().saturating_sub(*seen));
+                            }
                             // Too large for one data-channel message: not
                             // shared, and taken as handled so it is not
                             // retried every second.
@@ -926,7 +950,12 @@ impl DaemonWorker {
                                 too_large = tell_too_large(&binding.device_id);
                                 return Ok(true);
                             }
-                            transport.send(&packet).map(|()| true)
+                            transport.send(&packet)?;
+                            // The person just copied it: a dozing phone takes it now.
+                            crate::device_links::desk_features::thaw_dozing_phone(
+                                &binding.device_id,
+                            );
+                            Ok(true)
                         });
                     if let Ok(mut sent) = LAST_SENT_BY_DEVICE
                         .get_or_init(|| Mutex::new(std::collections::HashMap::new()))
@@ -1448,7 +1477,7 @@ mod tests {
     }
 
     /// The desk never sends `clipboard.connect`, so it cannot claim a newer
-    /// copy than it has: what it sends is a plain copy, with no time.
+    /// copy than it has: what it sends is a plain copy, and how long ago it was made.
     #[test]
     fn the_desk_sends_plain_clipboard_packets_only() {
         let sources = [include_str!("clipboard.rs"), include_str!("commands.rs")];

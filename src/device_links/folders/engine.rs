@@ -586,6 +586,7 @@ impl Worker {
             batch.push(path);
         }
         if !batch.is_empty() {
+            live.asked_at = Some(Instant::now());
             send(
                 &live.pair.device,
                 &folders_packet("request", json!({"id": live.pair.id, "paths": batch})),
@@ -774,6 +775,20 @@ impl Worker {
                     read_path(&root, &conflict.copy),
                     read_path(&root, &conflict.path),
                 ) {
+                    // Listed from the phone's manifest, before its copy is here:
+                    // nothing to put in place yet, so nothing is moved away.
+                    if !copy.is_file() {
+                        live.book.conflicts.insert(position, conflict);
+                        tell(&Report {
+                            refused: Some(
+                                "The device's version has not arrived yet, so nothing was replaced. Try again in a moment."
+                                    .to_string(),
+                            ),
+                            ..Report::default()
+                        });
+                        self.publish();
+                        return;
+                    }
                     // This computer's version goes to the trash first: the
                     // rename alone replaced it for good (S4). Without a
                     // trash it stays, and the conflict with it.
@@ -793,7 +808,15 @@ impl Worker {
                         self.publish();
                         return;
                     }
-                    let _ = fs::rename(copy, original);
+                    if let Err(error) = fs::rename(copy, original) {
+                        live.book.conflicts.insert(position, conflict);
+                        tell(&Report {
+                            refused: Some(format!(
+                                "The device's version could not be put in place: {error}. It is still beside the file, and this computer's version is in the trash."
+                            )),
+                            ..Report::default()
+                        });
+                    }
                 }
             }
         }

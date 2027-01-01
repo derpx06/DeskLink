@@ -150,7 +150,8 @@ class ContactsPlugin : Plugin() {
             return
         }
         failed.remove(device.deviceId)
-        ContactsBook.vcardPackets(cards.associate { it.uid to ContactsBook.vcard(it) }).forEach { device.sendBulk(it) }
+        // A uid with nothing to show is answered too, empty: left out, it was asked for on every connection.
+        ContactsBook.vcardPackets(uids.associateWith { "" } + cards.associate { it.uid to ContactsBook.vcard(it) }).forEach { device.sendBulk(it) }
     }
 
     companion object {

@@ -18,11 +18,11 @@ static class After
         Do("press", pressed);
     }
 
-    /// <summary>Asks the engine for something and does what is left.</summary>
-    public static void Do(string call, JsonNode? with)
+    /// <summary>Asks the engine for something and does what is left. False: it could not, and that has been said.</summary>
+    public static bool Do(string call, JsonNode? with)
     {
-        try { Do(Desk.Call(call, with)); }
-        catch (Exception reason) when (reason is EngineException or DllNotFoundException) { App.Main.Say(reason.Message); }
+        try { Do(Desk.Call(call, with)); return true; }
+        catch (Exception reason) when (reason is EngineException or DllNotFoundException) { App.Main.Say(reason.Message); return false; }
     }
 
     /// <summary>False: it could not, and that has been said.</summary>

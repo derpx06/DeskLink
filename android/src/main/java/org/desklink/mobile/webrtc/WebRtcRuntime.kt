@@ -4,7 +4,6 @@
 package org.desklink.mobile.webrtc
 
 import android.content.Context
-import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.EglBase
 import org.webrtc.PeerConnectionFactory
 import java.util.concurrent.atomic.AtomicBoolean
@@ -58,7 +57,7 @@ object WebRtcRuntime {
                     /* enableH264HighProfile = */ true,
                 ),
             )
-            .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
+            .setVideoDecoderFactory(org.webrtc.DeskLinkVideoEncoderFactories.createDecoders(egl.eglBaseContext))
             .createPeerConnectionFactory()
             .also { factory = it }
     }

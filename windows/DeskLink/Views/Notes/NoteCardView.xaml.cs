@@ -110,7 +110,7 @@ public sealed partial class NoteCardView : UserControl
         {
             if (Desk.Ask<Note>("note", card.Id) is { } note) NoteDoing.Copy((string)Desk.Call("note_words", new System.Text.Json.Nodes.JsonArray(note.Title, note.Body))!);
         });
-        Add("Duplicate", "\uE8C8", () => Do("duplicate", card.Id));
+        Add("Duplicate", "\uF413", () => Do("duplicate", card.Id));
         var elsewhere = Board.Elsewhere.ToList();
         if (elsewhere.Count > 0)
         {

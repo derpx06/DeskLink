@@ -26,12 +26,12 @@ public sealed partial class TerminalsPage : Page, ITakesOne
     TerminalList list = new(null, "", [], []);
     string tabs = "";
     string[] folders = [];
-    bool reading, drawing;
+    bool reading, drawing, unread;
 
     public TerminalsPage()
     {
         InitializeComponent();
-        second.Tick += (_, _) => { if (App.Main.AppWindow.IsVisible) Read(); };
+        second.Tick += (_, _) => { if (App.Main.OnShow) Read(); };
         Loaded += (_, _) => { Desk.Changed += Read; second.Start(); Read(); };
         Unloaded += (_, _) => { Desk.Changed -= Read; second.Stop(); };
         ActualThemeChanged += (_, _) => Draw();
@@ -67,10 +67,26 @@ public sealed partial class TerminalsPage : Page, ITakesOne
             var asked = JsonValue.Create(device.Id);
             var now = await Task.Run(() => Desk.Call("terminals", asked).Deserialize(Wire.Default.TerminalList)!);
             // About another device by now: the next look is.
-            if (IsLoaded && Desk.Current?.Id == device.Id) { list = now; Draw(); }
+            if (IsLoaded && Desk.Current?.Id == device.Id) { list = now; unread = false; Draw(); }
         }
-        catch (EngineException e) { Log.Write(e.Message); }
+        catch (EngineException e) { if (IsLoaded) Unread(e.Message); }
         finally { reading = false; }
+    }
+
+    /// <summary>The list says why it is not there. Over an open terminal that is one line, once, not every second.</summary>
+    void Unread(string why)
+    {
+        var first = !unread;
+        unread = true;
+        if (first) Log.Write(why);
+        if (All.Visibility == Visibility.Visible)
+        {
+            Cards.Children.Clear();
+            Refused.Visibility = Search.Visibility = Note.Visibility = Visibility.Collapsed;
+            Empty.Visibility = Visibility.Visible;
+            Empty.Say("The terminals could not be read", why, "Try again", Read);
+        }
+        else if (first) App.Main.Say(why, InfoBarSeverity.Error);
     }
 
     void Draw()
@@ -255,7 +271,7 @@ public sealed partial class TerminalsPage : Page, ITakesOne
 
     void Fit(object? sender, SizeChangedEventArgs? e)
     {
-        var narrow = Whole.ActualWidth < 820;
+        var narrow = Whole.ActualWidth < 760;
         Body.Padding = narrow ? new(24, 20, 24, 28) : new(44, 28, 44, 40);
         (Heading.FontSize, Heading.LineHeight) = narrow ? (48, 52) : (64, 68);
         One.Padding = narrow ? new(12, 8, 12, 12) : new(20, 14, 20, 20);
@@ -266,7 +282,7 @@ public sealed partial class TerminalsPage : Page, ITakesOne
         Side.MaxHeight = narrow ? 220 : double.PositiveInfinity;
         Side.Margin = narrow ? new(0) : new(16, 0, 0, 0);
         // Beside the terminal it is on show unless put away; under it, only when asked for.
-        if (sender is not null && e is not null && (e.PreviousSize.Width == 0 || e.PreviousSize.Width < 820 != narrow)) Details.IsChecked = !narrow;
+        if (sender is not null && e is not null && (e.PreviousSize.Width == 0 || e.PreviousSize.Width < 760 != narrow)) Details.IsChecked = !narrow;
         Side.Visibility = Show.If(Details.IsChecked == true);
         if (e is not null && All.Visibility == Visibility.Visible) Arrange();
     }

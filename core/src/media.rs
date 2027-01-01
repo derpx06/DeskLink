@@ -91,12 +91,16 @@ impl ScreenRequest {
     }
 
     /// What is served for a screen `width`×`height`: software VP8 cannot
-    /// keep up with 60 fps above 1920 px, so a larger picture runs at 30.
+    /// keep up with 60 fps much above 1920×1200, so a larger picture runs at
+    /// 30. Judged by its pixels: a phone's long, narrow second screen
+    /// (2293×1080) is no more work than that.
     pub fn served(self, width: i32, height: i32) -> Self {
-        let long_side = self.max_dimension.min(width.max(height));
+        let (long, short) = (width.max(height).max(1), width.min(height).max(1));
+        let served = i64::from(self.max_dimension.min(long));
+        let pixels = served * served * i64::from(short) / i64::from(long);
         Self {
             max_dimension: self.max_dimension,
-            fps: if long_side > 1920 {
+            fps: if pixels > 2_600_000 {
                 self.fps.min(30)
             } else {
                 self.fps

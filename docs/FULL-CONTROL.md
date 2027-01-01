@@ -72,7 +72,13 @@ The helper refuses:
   in front for 250 ms;
 - more than 1000 packets a second, releases excepted.
 
-Keys and buttons it holds are let go when the link ends, the app leaves or the device is forgotten.
+Keys and buttons it holds are let go when the link ends, the app leaves or the device is forgotten; what Windows does not take
+at once is tried for two seconds. Only what DeskLink pressed is ever let go: a key the person at the computer holds stays down, and
+a release without a press does nothing.
+
+A press that was left out is not kept quiet: the helper names the reason to the app (`refused`), at most once a minute for each, and
+the app tells the phone in plain words. The log beside the helper gets the same line, never what was typed. Input that is not sealed
+by the phone, or comes twice, is only logged.
 
 What Windows does with it (measured on Windows 11 24H2, 2026-12-25):
 
@@ -92,7 +98,16 @@ byte, then JSON (kind 0) or a picture (kind 1: `u32` width, `u32` height, BGRA r
 app -> helper  {"open":DEVICE}  {"peer":BODY}  {"input":{"sealed":N,"ct":B64}}  {"screen":INDEX}  {"awake":BOOL}
                {"release":true}  {"forget":DEVICE}  {"remove":true}
 helper -> app  {"allowed":BOOL}  {"peer":BODY}  {"on":BOOL}  {"secure":BOOL}
+               {"refused":"late"|"many"|"changed"|"windows"}  {"picture":false}
 ```
+
+Each side ignores a message it does not know, so either may be the older one.
+
+`picture: false`: for a second no picture could be taken of the screen in front. The app shows the last one no longer, and the share
+says that it stopped instead of standing still. The next picture ends it. A screen on which nothing happens is looked at five times
+a second, and thirty times as soon as something changes or input comes.
+
+An end that leaves a megabyte unread for two seconds is hung up on: it would hold the other for ever.
 
 The app has the rights to read and write the pipe and no other: with those of `GENERIC_WRITE` it could make one of that name.
 
@@ -110,6 +125,10 @@ does nothing; the person's own choice is written down first and put back afterwa
 
 `HELPER` in `control/src/wire.rs` is raised whenever the helper changes. Turning full control on writes it to the registry; an app that
 came with another says on its switch that it must be turned off and on again. Nothing replaces the helper without an administrator.
+A test (`a_changed_helper_has_a_new_number`) pins the sources it is made of, some of which are the app's own, to that number.
+
+An older helper goes on working with a newer app until it is renewed. With helper 2, input that is left out is not told to the phone,
+and a Windows screen that can no longer be read stands still.
 
 ## Trying it by hand
 

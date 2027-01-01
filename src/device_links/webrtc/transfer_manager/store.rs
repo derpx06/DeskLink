@@ -132,16 +132,27 @@ impl Store {
         crate::device_links::private_fs::create_dir_all(&state_root).map_err(|error| {
             format!("Could not create DeskLink transfer state directory: {error}")
         })?;
-        fs::create_dir_all(&destination_root)
-            .map_err(|error| format!("Could not create DeskLink download directory: {error}"))?;
         ensure_directory_not_symlink(&state_root)?;
         // A downloads folder that is itself a link (a common arrangement:
         // `~/Downloads` on another disk) is resolved once, here, and the real
         // directory is what files go into; the check against a link swapped
         // in later then applies to that real directory.
-        let destination_root = crate::sys::real_path(&destination_root)
-            .map_err(|error| format!("Could not resolve DeskLink download directory: {error}"))?;
-        ensure_directory_not_symlink(&destination_root)?;
+        //
+        // Unusable (an unmounted disk, a file in its place, read-only), it stops
+        // only the saving of a file, which `publish` tries again and explains:
+        // failing here ended every other feature of the connection with it.
+        let resolved = fs::create_dir_all(&destination_root)
+            .and_then(|()| crate::sys::real_path(&destination_root));
+        let destination_root = match resolved {
+            Ok(real) => {
+                ensure_directory_not_symlink(&real)?;
+                real
+            }
+            Err(error) => {
+                eprintln!("[DeskLink] The downloads folder can't be used now: {error}");
+                destination_root
+            }
+        };
         note_state_root(&state_root);
         let store = Self {
             state_root,
@@ -996,7 +1007,12 @@ pub(super) fn plain_io(action: &str, error: &std::io::Error) -> String {
             format!("There is no room to {action}. Free some space and try again.")
         }
         ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
-            format!("DeskLink is not allowed to {action} in the downloads folder.")
+            let hint = if cfg!(windows) {
+                " Windows may be protecting it: in Windows Security, allow DeskLink under Ransomware protection."
+            } else {
+                ""
+            };
+            format!("DeskLink is not allowed to {action} in the downloads folder.{hint}")
         }
         _ => format!("Could not {action}: {error}"),
     }

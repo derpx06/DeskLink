@@ -1394,6 +1394,44 @@ fn one_transfer_is_in_flight_per_direction_and_the_rest_wait() {
     let _ = fs::remove_dir_all(&base);
 }
 
+/// A request the phone lost held the only slot, and the Bucket said
+/// "Syncing" for good.
+#[test]
+fn a_request_nobody_answered_is_asked_again_after_the_others() {
+    let (base, _root, mut worker) = scratch_bucket("bucket-unanswered");
+    worker.pairs[0].to_request = ["lost".to_string(), "next".to_string()].into();
+    worker.request_more(0);
+    let asked = worker.pairs[0].asked_at.unwrap();
+    let late = asked + ASK_AGAIN;
+    let live = &mut worker.pairs[0];
+    assert_eq!(live.outstanding, ["lost"]);
+    assert!(!live.unanswered(asked + ASK_AGAIN / 2), "give it time");
+    assert!(live.unanswered(late));
+    // Arriving, however slowly: left alone.
+    let row = |device: &str, incoming| crate::device_links::webrtc::transfer_board::TransferRow {
+        id: "t".into(),
+        device_id: device.into(),
+        name: "lost".into(),
+        incoming,
+        done: 1,
+        total: 2,
+        preparing: false,
+        paused: true,
+    };
+    assert!(!live.ask_later(late, &[row("phone-b", true)]));
+    assert_eq!(live.outstanding, ["lost"]);
+    assert!(!live.unanswered(late), "counted from when it was seen");
+    // Another phone's, or one going out, is not it.
+    let later = late + ASK_AGAIN;
+    assert!(live.unanswered(later));
+    assert!(live.ask_later(later, &[row("phone-c", true), row("phone-b", false)]));
+    assert!(live.outstanding.is_empty());
+    assert_eq!(live.to_request, ["next", "lost"]);
+    worker.request_more(0);
+    assert_eq!(worker.pairs[0].outstanding, ["next"]);
+    let _ = fs::remove_dir_all(&base);
+}
+
 #[test]
 fn a_file_still_being_written_waits_until_it_has_held_for_two_seconds() {
     let now = 10_000_000i64;
@@ -1609,6 +1647,26 @@ fn keeping_the_phones_version_without_a_trash_says_so_and_can_be_forced() {
     );
     assert_eq!(fs::read_to_string(root.join("nt.txt")).unwrap(), "phone");
     TEST_TRASH_FAILS.with(|fails| fails.set(false));
+    let _ = fs::remove_dir_all(&base);
+}
+
+/// The conflict is listed before the phone's copy has arrived: choosing it
+/// then must not throw away this computer's version for nothing.
+#[test]
+fn keeping_the_phones_version_before_it_arrives_changes_nothing() {
+    let (base, root, mut worker) = scratch_bucket("bucket-not-here-yet");
+    fs::write(root.join("na.txt"), "desk").unwrap();
+    worker.pairs[0].book.conflicts.push(Conflict {
+        path: "na.txt".into(),
+        copy: "na (conflicted copy).txt".into(),
+        at: 0,
+    });
+    for how in [Resolve::Phone, Resolve::PhoneAnyway] {
+        worker.resolve("phone-b", BUCKET_ID, "na.txt", how);
+        assert_eq!(fs::read_to_string(root.join("na.txt")).unwrap(), "desk");
+        assert_eq!(worker.pairs[0].book.conflicts.len(), 1, "still a conflict");
+        assert!(take_report().is_some_and(|m| m.contains("not arrived yet")));
+    }
     let _ = fs::remove_dir_all(&base);
 }
 

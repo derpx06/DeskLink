@@ -4,7 +4,7 @@
              xmlns:theme="using:DeskLink.Theme"
              xmlns:model="using:DeskLink.Model"
              xmlns:views="using:DeskLink.Views">
-    <StackPanel Spacing="14">
+    <StackPanel Spacing="16">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBox x:Name="New" PlaceholderText="Text you paste often" TextChanged="Typed" KeyDown="Pressed" AutomationProperties.Name="New snippet" />
             <Button x:Name="AddIt" Grid.Column="1" Content="Add" Style="{StaticResource AccentButtonStyle}" IsEnabled="False" Click="AddNew" />

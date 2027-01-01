@@ -58,6 +58,7 @@ class HandoffPlugin : Plugin() {
             tag.hashCode(),
             TerminalActivity.intent(context, device.deviceId)
                 .putExtra(TerminalActivity.EXTRA_TERMINAL_ID, handoff.sessionId)
+                .putExtra(EXTRA_TAG, tag)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -89,13 +90,18 @@ class HandoffPlugin : Plugin() {
     /** Not now: just the notification goes. */
     class DismissReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            intent.getStringExtra(EXTRA_TAG)?.let { NotificationManagerCompat.from(context).cancel(it, NOTIFICATION_ID) }
+            opened(context, intent)
         }
     }
 
     companion object {
+        /** Opened from the notification: it goes (Android removes it for a tap on it, not for its Continue button). */
+        fun opened(context: Context, intent: Intent) {
+            intent.getStringExtra(EXTRA_TAG)?.let { NotificationManagerCompat.from(context).cancel(it, NOTIFICATION_ID) }
+        }
+
         private const val NOTIFICATION_ID = 7320
-        private const val EXTRA_TAG = "tag"
+        private const val EXTRA_TAG = "handoff-tag"
         private const val TIMEOUT_MS = 10 * 60 * 1000L
         fun tag(deviceId: String) = "handoff:$deviceId"
     }

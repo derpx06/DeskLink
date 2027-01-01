@@ -36,7 +36,7 @@
             </Button.Resources>
         </Button>
         <StackPanel x:Name="Ends" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" SizeChanged="MakeRoom">
-            <Border x:Name="ChipBox" CornerRadius="9" Padding="8,2" Background="{ThemeResource DlRaisedBrush}" VerticalAlignment="Center"><TextBlock x:Name="Chip" Style="{StaticResource DlSmall}" /></Border>
+            <Border x:Name="ChipBox" CornerRadius="8" Padding="8,2" Background="{ThemeResource DlRaisedBrush}" VerticalAlignment="Center"><TextBlock x:Name="Chip" Style="{StaticResource DlSmall}" /></Border>
             <Button x:Name="Button" Click="PressButton" />
             <ToggleSwitch x:Name="Switch" MinWidth="0" OnContent="" OffContent="" Toggled="Turned" Margin="0,0,-12,0" />
             <FontIcon x:Name="On" Glyph="&#xE76C;" FontSize="12" Foreground="{ThemeResource DlHintBrush}" IsHitTestVisible="False" />

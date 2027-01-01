@@ -5,8 +5,8 @@ package org.desklink.mobile.webrtc
  * right for a good Wi-Fi, but a crowded one, a hotspot or a 3G/4G-class path carries a fraction of it, and
  * libwebrtc clamps its own estimate to the floor, so the queue (and every frame's lag) only grows. The one
  * signals that survive the clamp are the round trip and the pacer's wait: fed once a second during a share, it halves the floor
- * (down to [MIN_FLOOR]) and then the frame rate (down to [MIN_FPS]) after 5 s of a queue (on a 60 fps LAN the frame rate is never stepped), and gives both back,
- * one step at a time, after 10 s of a clean link. No device or network is named anywhere.
+ * (down to [MIN_FLOOR]) and then the frame rate (down to [MIN_FPS]) after 5 s of a queue and every 2 s while it lasts, and gives both back,
+ * one step at a time, after 10 s of a clean link. A 60 fps LAN goes to 30 only once its floor is down to [WEAK_FLOOR]. No device or network is named anywhere.
  */
 internal class ScreenLinkMonitor(private var baseFloor: Int, private var baseFps: Int) {
     var floor = baseFloor
@@ -43,8 +43,11 @@ internal class ScreenLinkMonitor(private var baseFloor: Int, private var baseFps
             else -> bad = 0
         }
         if (bad >= QUEUE_SECONDS) {
-            bad = 0
+            // The link is known to be weak by now: the next step comes sooner.
+            bad = QUEUE_SECONDS - NEXT_STEP_SECONDS
             return when {
+                // Half the frames at one size each beat twice as many blurred ones.
+                fps > WEAK_LINK_FPS && floor <= WEAK_FLOOR -> { fps = WEAK_LINK_FPS; true }
                 floor > MIN_FLOOR -> { floor = maxOf(MIN_FLOOR, floor / 2); true }
                 baseFps <= WEAK_LINK_FPS && fps > MIN_FPS -> { fps = maxOf(MIN_FPS, fps / 2); true }
                 else -> false
@@ -64,10 +67,12 @@ internal class ScreenLinkMonitor(private var baseFloor: Int, private var baseFps
     companion object {
         const val MIN_FLOOR = 300_000
         const val MIN_FPS = 15
-        /** A frame rate above this is a fast link's (the LAN's 60): a queue there never costs frame rate, only floor. */
+        /** A frame rate above this is a fast link's (the LAN's 60): a queue there costs floor first. */
         const val WEAK_LINK_FPS = 30
+        const val WEAK_FLOOR = 1_000_000
         /** A scroll burst alone queues Wi-Fi for 1-3 s; only a longer queue is a weak link. */
         const val QUEUE_SECONDS = 5
+        const val NEXT_STEP_SECONDS = 2
         const val CLEAN_SECONDS = 10
         /** A pacer wait this long is a queue (a scroll on a good LAN stays under ~100 ms; the pacer's own limit is 250). */
         const val PACER_QUEUE_MS = 250L

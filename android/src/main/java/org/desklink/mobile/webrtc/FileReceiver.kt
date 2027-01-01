@@ -305,7 +305,12 @@ class FileReceiver(
             awaitingStart = false
             staleInFlight = false
         }
-        if (frame.offset < nextOffset) return // a duplicate
+        if (frame.offset < nextOffset) {
+            // A sender that fell back to its last acknowledged block sends again what is verified here: said again, or a file whose
+            // last blocks these are never ends.
+            if (frame.lastOfBlock) hashes.getOrNull(frame.blockIndex)?.let { acknowledge(frame.blockIndex, it) }
+            return
+        }
         if (frame.offset > nextOffset) return fail(FileCodes.BAD_FRAME, "The computer sent the file out of order.")
         val blockEnd = minOf(totalSize, (frame.blockIndex.toLong() + 1) * FileV2.BLOCK_BYTES)
         if (frame.lastOfBlock != (end == blockEnd)) return fail(FileCodes.BAD_FRAME, "The computer sent a damaged part of the file.")
@@ -344,7 +349,7 @@ class FileReceiver(
             laneCorrupt = 0
             unsavedBlocks++
             val t3 = System.nanoTime()
-            send(control(WebRtcFileAction.BLOCK_ACK).copy(blockIndex = frame.blockIndex, sha256 = computed.toHex()))
+            acknowledge(frame.blockIndex, computed)
             listener.progress(this, bytesDone())
             val t4 = System.nanoTime()
             maybeCheckpoint(force = false)
@@ -354,6 +359,9 @@ class FileReceiver(
             rewind(frame.blockIndex)
         }
     }
+
+    private fun acknowledge(blockIndex: Int, hash: ByteArray) =
+        send(control(WebRtcFileAction.BLOCK_ACK).copy(blockIndex = blockIndex, sha256 = hash.toHex()))
 
     /** The block failed its hash: drop it and ask for it again under a new pass. */
     private fun rewind(blockIndex: Int) {

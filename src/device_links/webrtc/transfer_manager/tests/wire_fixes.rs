@@ -67,10 +67,14 @@ impl Drop for Solo {
 #[test]
 fn an_unknown_pause_reason_holds_the_sender_like_user_and_a_bare_resume_releases_it() {
     let solo = Solo::new("unknown-pause", 200_000);
+    // No room on the channel until the pause is taken.
+    solo.link.buffered.store(IN_FLIGHT_TARGET, Ordering::SeqCst);
+    solo.accept();
     let mut pause = solo.reply(FileAction::Pause);
     pause.reason = Some("brand-new-reason".to_string());
     solo.manager.on_control(pause);
-    solo.accept();
+    solo.manager.probe(|_| ());
+    solo.link.buffered.store(0, Ordering::SeqCst);
     steady(
         "nothing is sent while paused",
         Duration::from_millis(250),
@@ -78,6 +82,20 @@ fn an_unknown_pause_reason_holds_the_sender_like_user_and_a_bare_resume_releases
     );
     // A bare resume (no fields) is valid and releases it.
     solo.manager.on_control(solo.reply(FileAction::Resume));
+    eventually("frames", || {
+        (solo.link.frames.load(Ordering::SeqCst) > 0).then_some(())
+    });
+}
+
+/// A pause on its way when the sender offers again: the receiver drops it when
+/// it takes the offer and never says `resume`, so the accept ends it.
+#[test]
+fn an_accept_ends_a_pause_that_crossed_the_offer() {
+    let solo = Solo::new("crossed-pause", 200_000);
+    let mut pause = solo.reply(FileAction::Pause);
+    pause.reason = Some("storage-full".to_string());
+    solo.manager.on_control(pause);
+    solo.accept();
     eventually("frames", || {
         (solo.link.frames.load(Ordering::SeqCst) > 0).then_some(())
     });

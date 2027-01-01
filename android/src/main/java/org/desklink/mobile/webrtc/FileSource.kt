@@ -125,7 +125,8 @@ class UriFileSource(private val context: android.content.Context, private val ur
                 runCatching { descriptor.close() }
             }
         }
-        if (offset > 0) {
+        // A duplicate shares its position with the held one, which is wherever the last read stopped: beginning again must say so.
+        if (offset > 0 || held != null) {
             // A seekable source jumps; anything else (a pipe) is read past.
             val jumped = runCatching { stream.channel.position(offset) }.isSuccess
             if (!jumped) {

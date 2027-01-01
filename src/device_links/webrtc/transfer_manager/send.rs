@@ -744,7 +744,11 @@ impl Outgoing {
         );
         board::set_lane(&self.id, Some(words::over_webrtc()));
         let (from, pass) = (verified.unwrap_or(self.acked), next_pass(self.pass));
+        // The hashes stay: the receiver may answer that it verified blocks we
+        // saw no acknowledgement of (`on_position`).
+        let hashes = std::mem::take(&mut self.hashes);
         self.begin_at(from, pass);
+        self.hashes = hashes;
         self.tell_lane(net, "webrtc");
         if verified.is_none() {
             // The receiver may hold more than we have seen acknowledged:
@@ -1099,7 +1103,10 @@ impl Outgoing {
         }
         if last {
             let hash = self.hasher.take().map(Sha256::finish).unwrap_or_default();
-            self.hashes.push(hash);
+            // Sent once before, on a lane that failed: its hash is there.
+            if self.hashes.len() as u64 == block {
+                self.hashes.push(hash);
+            }
             frame.extend_from_slice(&hash);
         }
         self.next_offset += length;
@@ -1307,6 +1314,9 @@ impl Engine {
         if let Err(ending) = outgoing.restart_from(blocks, prefix, pass, next_pass(pass)) {
             return self.end_outgoing(index, Some(net), ending);
         }
+        // The receiver answered from where it is, not held: a pause that
+        // crossed the offer is over (one that still holds comes after this).
+        self.outgoing[index].peer_pause = None;
         // The accept brings a lane (W18) when the receiver takes one: nothing
         // is sent until it is up (3 s at most) or has failed.
         let outgoing = &mut self.outgoing[index];
@@ -1348,8 +1358,19 @@ impl Engine {
             return;
         };
         let outgoing = &mut self.outgoing[index];
-        let Some(ours) = outgoing.hashes.get(block as usize).copied() else {
-            // An acknowledgement of a block not sent (yet): ignored.
+        let sent = block
+            .saturating_add(1)
+            .saturating_mul(BLOCK_BYTES)
+            .min(outgoing.total)
+            <= outgoing.next_offset;
+        let Some(ours) = outgoing
+            .hashes
+            .get(block as usize)
+            .copied()
+            .filter(|_| sent)
+        else {
+            // An acknowledgement of a block not sent (yet, or not again since
+            // a lane failed): ignored.
             return;
         };
         outgoing.stall.moved(Instant::now());

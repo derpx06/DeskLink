@@ -19,6 +19,9 @@ use super::super::beside::Queue;
 /// Under this a picture is no use any more; over [`FREE`] nothing is held back.
 const SLOWEST: f64 = 120_000.0;
 const FREE: f64 = 40_000_000.0;
+/// A change on the same network leaves at this until the line shows it carries less: at the speed the picture *needs*
+/// (12 Mbps on a line that was hardly used), a window switch of 150 KB took 100 ms to leave.
+const LAN_BURST: f64 = 36_000_000.0;
 /// What the encoder may use of the line: the rest is for touches, sound, files and repairs.
 const FOR_THE_PICTURE: f64 = 0.8;
 
@@ -47,6 +50,8 @@ pub(super) struct Line {
     unknown: bool,
     /// What it carried when it was last full: close to that, more is tried in small steps.
     carried: Option<f64>,
+    /// On one network with the other device: the speed the picture starts at there; 0 elsewhere.
+    lan: f64,
 }
 
 impl Line {
@@ -57,6 +62,15 @@ impl Line {
             full: 0,
             unknown: true,
             carried: None,
+            lan: 0.0,
+        }
+    }
+
+    pub(super) fn on_lan(encoder_bps: u32) -> Self {
+        let line = Self::new(encoder_bps);
+        Self {
+            lan: line.bps,
+            ..line
         }
     }
 
@@ -75,13 +89,19 @@ impl Line {
             _ => 1.0,
         };
         self.queued = (self.queued + (fills - 1.0) * EVERY.as_secs_f64() * 1e3).clamp(0.0, 2000.0);
-        if self.unknown && now.arrived_bps == 0.0 {
+        // (Not on the same network: a still screen's few packets tell nothing for its first second, and it was halved.)
+        if self.unknown && now.arrived_bps == 0.0 && self.lan == 0.0 {
             // Packets arrive, too few yet to tell how fast: a good line has told by its second reading. At the full
             // starting speed the queue of a slow one held seconds by the time it did.
             self.full += 1;
             if self.full > 1 {
                 self.bps = (self.bps * 0.5).max(SLOWEST);
             }
+        }
+        // On the same network a bad moment passes, but a still screen sends too little to show it: the picture stayed small
+        // and soft until something moved. Back, in some seconds, to where it started, and no further.
+        if self.bps < self.lan && self.queued < 30.0 && slower < 1.05 && now.lost < 0.05 {
+            self.bps = (self.bps * 1.05).min(self.lan);
         }
         if !telling {
             return Queue::None;
@@ -149,7 +169,12 @@ impl Line {
             Self { unknown: true, .. } => 3.0,
             _ => 1.2,
         };
-        self.bps * over
+        let burst = match self.carried {
+            _ if self.lan == 0.0 || self.full > 0 => 0.0,
+            Some(carried) => (carried * 0.85).min(LAN_BURST),
+            None => LAN_BURST,
+        };
+        (self.bps * over).max(burst)
     }
 }
 
@@ -492,6 +517,74 @@ mod tests {
     }
 
     /// A picture that took four times as long as one may: the next is asked for at a quarter of the rate.
+    #[test]
+    fn a_change_on_the_same_network_leaves_at_once_and_a_weak_one_is_not_flooded() {
+        // Hardly used, as a desktop is: the first change still leaves at the network's speed, not at the picture's.
+        let quiet = Arrivals {
+            sent_bps: 2e6,
+            arrived_bps: 2e6,
+            packets: 60,
+            lost: 0.0,
+        };
+        let (mut near, mut far) = (Line::on_lan(8_000_000), Line::new(8_000_000));
+        near.read(&quiet);
+        far.read(&quiet);
+        assert!(near.send_at() >= 30e6, "{near:?}");
+        assert!(far.send_at() <= 12.1e6, "elsewhere as before: {far:?}");
+        // Wi-Fi that carries less says so, and is then sent what it carries.
+        for carries in [5e6, 20e6] {
+            let mut line = Line::on_lan(8_000_000);
+            let mut fake = Fake {
+                carries,
+                queue: 0.0,
+                holds: 2e6,
+            };
+            let speeds = run(&mut line, &mut fake, 20);
+            let late = &speeds[speeds.len() - 25..];
+            assert!(
+                late.iter().all(|bps| *bps < carries * 1.6),
+                "{carries}: {late:?}"
+            );
+            assert!(line.send_at() < carries * 1.6, "{carries}: {line:?}");
+        }
+    }
+
+    #[test]
+    fn a_still_picture_on_the_same_network_gets_sharp_again_by_itself() {
+        let mut line = Line::on_lan(8_000_000);
+        // Nothing told yet: a still screen's first second. Not taken for a slow line.
+        let nothing = Arrivals {
+            sent_bps: 0.0,
+            arrived_bps: 0.0,
+            packets: 2,
+            lost: 0.0,
+        };
+        for _ in 0..5 {
+            line.read(&nothing);
+        }
+        assert!(line.bps() >= 10e6 * 0.99, "{line:?}");
+        let bad = Arrivals {
+            sent_bps: 10e6,
+            arrived_bps: 1e6,
+            packets: 200,
+            lost: 0.0,
+        };
+        for _ in 0..5 {
+            line.read(&bad);
+        }
+        assert!(line.bps() < 3e6, "{line:?}");
+        let still = Arrivals {
+            sent_bps: 2e5,
+            arrived_bps: 2e5,
+            packets: 8,
+            lost: 0.0,
+        };
+        for _ in 0..100 {
+            line.read(&still);
+        }
+        assert!((9.9e6..=10.1e6).contains(&line.bps()), "{line:?}");
+    }
+
     #[test]
     fn a_late_picture_makes_the_next_one_smaller() {
         let pace = Pace::default();

@@ -128,6 +128,21 @@ pub(crate) use recovery::{
 #[cfg(test)]
 pub(crate) use recovery::{unavailable_words, HEALTHY_AFTER};
 
+/// This computer could not even begin a connection (no peer exists yet, so no
+/// worker or ladder will ever say so): the device's page shows why.
+fn start_refused(
+    devices: &Arc<Mutex<HashMap<String, DeviceView>>>,
+    device_id: &str,
+    error: String,
+) -> String {
+    crate::device_links::daemon::state::mark_error(
+        devices,
+        device_id,
+        format!("This computer could not start the connection: {error}"),
+    );
+    error
+}
+
 /// Starts the deterministic desktop-initiated negotiation, or asks the
 /// deterministic remote initiator to rebuild its peer after this desktop
 /// process has restarted. The restart request is signed bootstrap signaling;
@@ -165,6 +180,17 @@ fn start_claimed(
     if binding.link.is_closed() {
         return Ok(());
     }
+    if !sessions.is_current(&binding) {
+        return Err("Stale DeskLink session cannot start WebRTC".to_string());
+    }
+    // Before the restart request too: sent just after the phone's offer was
+    // answered, it made the phone drop that negotiation.
+    let already_negotiating = sessions
+        .with_session(&binding, |session| session.active_webrtc.is_some())
+        .map_err(|error| error.to_string())?;
+    if already_negotiating {
+        return Ok(());
+    }
     let (local_device_id, remote_device_id) = local_and_remote_device_ids(&binding, &config)?;
     if local_device_id >= remote_device_id {
         let request_id = Uuid::new_v4().to_string();
@@ -179,21 +205,15 @@ fn start_claimed(
             &config,
         );
     }
-    if !sessions.is_current(&binding) {
-        return Err("Stale DeskLink session cannot start WebRTC".to_string());
-    }
-    let already_negotiating = sessions
-        .with_session(&binding, |session| session.active_webrtc.is_some())
-        .map_err(|error| error.to_string())?;
-    if already_negotiating {
-        return Ok(());
-    }
     let attempt_id = Uuid::new_v4().to_string();
     let impair_id = remote_device_id.clone();
     let wire = WebRtcWireBinding::from_attempt(local_device_id, remote_device_id, &attempt_id)?;
-    let transfer_manager = new_transfer_manager(&config)?;
+    let refused = |error| start_refused(&devices, &binding.device_id, error);
+    let transfer_manager = new_transfer_manager(&config).map_err(refused)?;
     let (sender, receiver) = mpsc::channel();
-    let peer = create_peer(true, sender, &ice_config_for(&binding, &config), &impair_id)?;
+    let waker = sender.clone();
+    let peer = create_peer(true, sender, &ice_config_for(&binding, &config), &impair_id)
+        .map_err(refused)?;
     // Only if the session still has none, under the install's own lock.
     let replaced = match sessions
         .install_webrtc_peer_if_none(
@@ -230,6 +250,7 @@ fn start_claimed(
         attempt_id.clone(),
         wire.clone(),
         receiver,
+        waker,
         Arc::clone(&sessions),
         config,
         devices,

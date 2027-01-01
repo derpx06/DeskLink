@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_BROKEN_PIPE, ERROR_IO_PENDING, ERROR_PIPE_CONNECTED, HANDLE,
-    INVALID_HANDLE_VALUE,
+    INVALID_HANDLE_VALUE, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::Storage::FileSystem::{
@@ -20,11 +20,18 @@ use windows_sys::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
     PIPE_TYPE_BYTE, PIPE_WAIT,
 };
-use windows_sys::Win32::System::Threading::CreateEventW;
+use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
 use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 
 /// Reading and writing, and not one right more: `GENERIC_WRITE` would also let a program make pipes of the helper's name.
 pub(crate) const TALK: u32 = 0x0012_019b;
+
+/// How long the other end may leave a piece of at most a megabyte unread, in milliseconds. One that reads nothing (hung, or
+/// paused by a debugger) would otherwise hold the writer, and whatever waits for it, for ever.
+const UNREAD: u32 = 2_000;
+
+/// Ends of one name at a time: the helper serves 16 apps, keeps one it turned away and listens on one more.
+const ENDS: u32 = 18;
 
 struct Owned(HANDLE);
 
@@ -52,8 +59,8 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
 
-/// Runs one call that finishes later, and waits for it.
-fn finish(end: &End, start: impl FnOnce(*mut OVERLAPPED) -> i32) -> Result<usize> {
+/// Runs one call that finishes later, and waits for it, `limit` milliseconds at most.
+fn finish(end: &End, limit: u32, start: impl FnOnce(*mut OVERLAPPED) -> i32) -> Result<usize> {
     let pipe = end.pipe.0;
     // SAFETY: the event and the OVERLAPPED live until the call has finished: `GetOverlappedResult` waits for it.
     unsafe {
@@ -75,8 +82,16 @@ fn finish(end: &End, start: impl FnOnce(*mut OVERLAPPED) -> i32) -> Result<usize
                 _ => return Err(error),
             }
         }
+        let late = limit != INFINITE && WaitForSingleObject(event.0, limit) == WAIT_TIMEOUT;
+        if late {
+            CancelIoEx(pipe, &later);
+        }
         let mut moved = 0;
+        // Also after that: until the call has ended Windows may still write to `later`.
         if GetOverlappedResult(pipe, &later, &mut moved, 1) == 0 {
+            if late {
+                return Err(ErrorKind::TimedOut.into());
+            }
             return Err(Error::last_os_error());
         }
         Ok(moved as usize)
@@ -112,7 +127,7 @@ impl Pipe {
                 wide(name).as_ptr(),
                 PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | first,
                 PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                8,
+                ENDS,
                 1 << 20,
                 1 << 16,
                 0,
@@ -128,7 +143,10 @@ impl Pipe {
     pub(crate) fn wait_for_client(&self) -> Result<()> {
         let pipe = self.0.pipe.0;
         // SAFETY: a live pipe and OVERLAPPED.
-        finish(&self.0, |later| unsafe { ConnectNamedPipe(pipe, later) }).map(drop)
+        finish(&self.0, INFINITE, |later| unsafe {
+            ConnectNamedPipe(pipe, later)
+        })
+        .map(drop)
     }
 
     pub(crate) fn connect(name: &str) -> Result<Self> {
@@ -168,7 +186,7 @@ impl Read for Pipe {
         self.check()?;
         let (pipe, size) = (self.0.pipe.0, buffer.len().min(1 << 20) as u32);
         // SAFETY: a buffer of the size given that outlives the call, which `finish` waits for.
-        match finish(&self.0, |later| unsafe {
+        match finish(&self.0, INFINITE, |later| unsafe {
             ReadFile(pipe, buffer.as_mut_ptr(), size, std::ptr::null_mut(), later)
         }) {
             Err(error) if error.raw_os_error() == Some(ERROR_BROKEN_PIPE as i32) => Ok(0),
@@ -182,15 +200,63 @@ impl Write for Pipe {
         self.check()?;
         let (pipe, size) = (self.0.pipe.0, buffer.len().min(1 << 20) as u32);
         // SAFETY: as in `read`.
-        match finish(&self.0, |later| unsafe {
+        match finish(&self.0, UNREAD, |later| unsafe {
             WriteFile(pipe, buffer.as_ptr(), size, std::ptr::null_mut(), later)
         }) {
             Ok(0) if !buffer.is_empty() => Err(ErrorKind::WriteZero.into()),
+            // A part of it may have gone: what came next would be read as nonsense.
+            Err(error) if error.kind() == ErrorKind::TimedOut => {
+                self.stop();
+                Err(error)
+            }
             other => other,
         }
     }
 
     fn flush(&mut self) -> Result<()> {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn both(name: &str) -> (Pipe, Pipe) {
+        let name = format!(r"\\.\pipe\desklink-test-{name}-{}", std::process::id());
+        // SAFETY: all zero is a valid one: no descriptor, the usual rights.
+        let mut access: SECURITY_ATTRIBUTES = unsafe { std::mem::zeroed() };
+        access.nLength = std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32;
+        let ours = Pipe::listen(&name, &access, true).unwrap();
+        let theirs = Pipe::connect(&name).unwrap();
+        ours.wait_for_client().unwrap();
+        (ours, theirs)
+    }
+
+    #[test]
+    fn a_writer_does_not_wait_for_ever_for_an_end_that_reads_nothing() {
+        let (mut ours, _theirs) = both("deaf");
+        let began = Instant::now();
+        assert!(ours.write_all(&vec![7; 8 << 20]).is_err());
+        assert!(began.elapsed() < Duration::from_secs(10));
+        assert!(ours.write(b"more").is_err(), "it is over");
+    }
+
+    #[test]
+    fn what_is_read_arrives_whole_and_a_reader_may_wait_longer_than_a_writer() {
+        let (mut ours, mut theirs) = both("whole");
+        let reading = std::thread::spawn(move || {
+            let mut all = vec![0; 8 << 20];
+            theirs.read_exact(&mut all).map(|()| all)
+        });
+        std::thread::sleep(Duration::from_millis(u64::from(UNREAD) + 300));
+        ours.write_all(&vec![7; 8 << 20]).unwrap();
+        assert!(reading
+            .join()
+            .unwrap()
+            .unwrap()
+            .iter()
+            .all(|byte| *byte == 7));
     }
 }

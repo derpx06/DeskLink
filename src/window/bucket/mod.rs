@@ -243,18 +243,17 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
             &counts,
         );
         let state = if status == "Up to date" {
-            "IN SYNC".to_string()
+            "In sync".to_string()
         } else {
-            status.to_uppercase()
+            status
         };
         let line = gtk::Box::builder().spacing(12).build();
         let size = text(
             &format!(
-                "{} OF {}",
+                "{} of {}",
                 crate::bucket_progress::size_words(view.bytes),
                 folders::limit_words(folders::limit())
-            )
-            .to_uppercase(),
+            ),
             &["dl-micro"],
         );
         size.set_hexpand(true);
@@ -463,8 +462,9 @@ fn rubber_band(page: &gtk::Box) {
     let drag = gtk::GestureDrag::new();
     let active = Rc::new(std::cell::Cell::new(false));
     {
-        let (active, page) = (Rc::clone(&active), page.clone());
+        let (active, page) = (Rc::clone(&active), page.downgrade());
         drag.connect_drag_begin(move |_, x, y| {
+            let Some(page) = page.upgrade() else { return };
             // Only from empty space: a tile or a button has its own click.
             let mut hit = page.pick(x, y, gtk::PickFlags::DEFAULT);
             let mut on_item = false;
@@ -483,8 +483,9 @@ fn rubber_band(page: &gtk::Box) {
         });
     }
     {
-        let (active, page) = (Rc::clone(&active), page.clone());
+        let (active, page) = (Rc::clone(&active), page.downgrade());
         drag.connect_drag_update(move |gesture, dx, dy| {
+            let Some(page) = page.upgrade() else { return };
             if !active.get() || (dx.abs() < 6.0 && dy.abs() < 6.0) {
                 return;
             }

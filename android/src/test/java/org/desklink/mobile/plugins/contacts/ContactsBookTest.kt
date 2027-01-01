@@ -114,6 +114,9 @@ class ContactsBookTest {
         val sent = packets.flatMap { p -> p.getStringList("uids")!!.map { it to p.getString(it) } }.toMap()
         assertEquals(cards, sent)
         assertTrue(ContactsBook.vcardPackets(emptyMap()).isEmpty())
+        val tooBig = ContactsBook.vcardPackets(mapOf("7" to "x".repeat(30_000)), budget = 20_000).single()
+        assertEquals("answered, without the card", listOf("7"), tooBig.getStringList("uids"))
+        assertEquals("", tooBig.getString("7"))
     }
 
     @Test

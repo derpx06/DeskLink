@@ -92,6 +92,54 @@ pub(crate) fn download_mode() -> u32 {
 /// Gives a delivered file the permissions any new file of the user's has.
 pub(crate) fn make_shared(path: &Path) {
     let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(download_mode()));
+    #[cfg(target_os = "macos")]
+    quarantine(path);
+}
+
+/// Marks a file as come from elsewhere, as a download is: macOS then checks it and asks before it opens a program,
+/// a disk image or an installer (the Windows build writes its own mark). A disk that keeps no marks still gets the file.
+#[cfg(target_os = "macos")]
+fn quarantine(path: &Path) {
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return;
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let mark = format!("0081;{now:08x};DeskLink;");
+    // SAFETY: two C strings, and a buffer of the length given; the call keeps none of them.
+    unsafe {
+        libc::setxattr(
+            path.as_ptr(),
+            c"com.apple.quarantine".as_ptr(),
+            mark.as_ptr().cast(),
+            mark.len(),
+            0,
+            0,
+        );
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn a_delivered_file_is_marked_as_a_download() {
+    let path = std::env::temp_dir().join(format!("desklink-mark-{}", std::process::id()));
+    std::fs::write(&path, "x").unwrap();
+    make_shared(&path);
+    let name = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+    // SAFETY: two C strings; a null buffer of size 0 asks only for the length.
+    let length = unsafe {
+        libc::getxattr(
+            name.as_ptr(),
+            c"com.apple.quarantine".as_ptr(),
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+        )
+    };
+    let _ = std::fs::remove_file(&path);
+    assert!(length > 0);
 }
 
 /// Makes the names in directory `path` survive a power cut.

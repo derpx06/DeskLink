@@ -1,10 +1,12 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use super::state::push_error;
 use super::DaemonWorker;
+use crate::device_links::config::Config;
+use crate::device_links::core::DeviceManager;
 use crate::device_links::transport::FeatureTransport;
 use crate::device_links::webrtc::transfer_board::Preparing;
 
@@ -18,13 +20,73 @@ const ROOM_WAIT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 static QUEUED: AtomicUsize = AtomicUsize::new(0);
 
 struct SendJob {
-    transport: FeatureTransport,
+    sessions: Arc<DeviceManager>,
+    config: Arc<Mutex<Config>>,
     path: PathBuf,
     device_id: String,
+    /// The phone's name, for the row of a file that has to wait.
+    phone: String,
     errors: Arc<Mutex<Vec<String>>>,
     /// Shows the file as "preparing" from the moment it is queued until its
     /// turn ends.
-    preparing: Preparing,
+    _preparing: Preparing,
+}
+
+/// The device's transport as it is now, when it can carry a file.
+fn ready_transport(sessions: &Arc<DeviceManager>, device_id: &str) -> Option<FeatureTransport> {
+    FeatureTransport::for_device(sessions, device_id)
+        .ok()
+        .filter(|transport| transport.is_ready())
+}
+
+/// Sends one file when its turn comes, over the connection there is by then: a
+/// rebuilt one has another transfer manager, and the one the file was queued
+/// with is dead. With no connection the file waits for the next, like one
+/// chosen while the phone was away.
+fn run_job(job: SendJob) {
+    // A started send is a row on the board, which holds a bounded number: wait
+    // for room (the rest stay "preparing") instead of failing every file past it.
+    let give_up = std::time::Instant::now() + ROOM_WAIT;
+    while !crate::device_links::webrtc::transfer_board::has_room()
+        && ready_transport(&job.sessions, &job.device_id).is_some()
+        && std::time::Instant::now() < give_up
+    {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    let sent = match ready_transport(&job.sessions, &job.device_id) {
+        Some(transport) => transport.send_file(&job.path),
+        None => Err("not connected".to_string()),
+    };
+    let Err(error) = sent else {
+        return;
+    };
+    let name = job.path.file_name().map_or_else(
+        || "A file".to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    debug_log!(
+        "[Daemon] file transfer of {name} to {} failed: {error}",
+        job.device_id
+    );
+    let error = if ready_transport(&job.sessions, &job.device_id).is_some() {
+        error
+    } else {
+        // (No lock is held while the file is looked at.)
+        let certificate = job
+            .config
+            .lock()
+            .ok()
+            .and_then(|config| config.trusted_certificate_pem(&job.device_id));
+        let kept = match certificate {
+            Some(pem) => wait_for_phone(&job.device_id, &job.phone, &identity_of(&pem), job.path),
+            None => Err("that device isn't paired".to_string()),
+        };
+        match kept {
+            Ok(()) => return,
+            Err(why) => why,
+        }
+    };
+    push_error(&job.errors, format!("{name} was not sent: {error}"));
 }
 
 /// One thread queues files one at a time. A file is no longer copied or hashed
@@ -39,34 +101,10 @@ fn preparer() -> &'static Sender<SendJob> {
             .name("desklink-file-prepare".to_string())
             .spawn(move || {
                 for job in jobs {
-                    let SendJob {
-                        transport,
-                        path,
-                        device_id,
-                        errors,
-                        preparing,
-                    } = job;
-                    // A started send is a row on the board, which holds a bounded
-                    // number: wait for room (the rest stay "preparing") instead
-                    // of failing every file past it.
-                    let give_up = std::time::Instant::now() + ROOM_WAIT;
-                    while !crate::device_links::webrtc::transfer_board::has_room()
-                        && std::time::Instant::now() < give_up
-                    {
-                        std::thread::sleep(std::time::Duration::from_millis(500));
-                    }
-                    if let Err(error) = transport.send_file(&path) {
-                        let name = path
-                            .file_name()
-                            .map_or_else(|| "a file".into(), |n| n.to_string_lossy());
-                        debug_log!(
-                            "[Daemon] file transfer of {name} to {device_id} failed: {error}"
-                        );
-                        push_error(&errors, format!("{name} was not sent: {error}"));
-                    }
-                    // Whatever happened, the placeholder goes; a transfer that
-                    // started has its own row and a failed one an error.
-                    drop(preparing);
+                    // The placeholder goes with the job; a transfer that
+                    // started has its own row, a failed one an error, and one
+                    // that has to wait the waiting row.
+                    run_job(job);
                     QUEUED.fetch_sub(1, Ordering::AcqRel);
                 }
             });
@@ -80,7 +118,8 @@ fn preparer() -> &'static Sender<SendJob> {
 /// Files chosen for a phone that is not connected: kept (bounded) and sent
 /// when it is (I9). The row shows "Waiting for <phone>" meanwhile. The queue
 /// is kept in the state folder, so it survives a restart of DeskLink.
-const MAX_WAITING_FILES: usize = 200;
+/// (Room for every queued file: a lost connection sends them all here.)
+const MAX_WAITING_FILES: usize = MAX_QUEUED;
 /// How many of them are handed over in one go (looked at every second).
 const FLUSH_AT_ONCE: usize = 8;
 const MAX_WAITING_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
@@ -475,19 +514,59 @@ fn put_back(files: Vec<Waiting>) {
     }
 }
 
+/// Runs `job` on a thread of its own unless the last one is still at it;
+/// returns whether it was started.
+fn flush_on_a_thread(job: impl FnOnce() + Send + 'static) -> bool {
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    struct Done;
+    impl Drop for Done {
+        fn drop(&mut self) {
+            RUNNING.store(false, Ordering::Release);
+        }
+    }
+    if RUNNING.swap(true, Ordering::AcqRel) {
+        return false;
+    }
+    let done = Done;
+    std::thread::Builder::new()
+        .name("desklink-file-flush".to_string())
+        .spawn(move || {
+            let _done = done;
+            job();
+        })
+        .is_ok()
+}
+
 /// Sends what was waiting for the phones in `ready` (called every second by
-/// the status reconciler; expiry runs even with nobody connected).
+/// the status reconciler; expiry runs even with nobody connected). The files
+/// are looked at on another thread: one on a network share that is gone can
+/// block for minutes, and the reconciler is what notices a dead link.
 pub(super) fn flush_waiting(
-    sessions: &Arc<crate::device_links::core::DeviceManager>,
+    sessions: &Arc<DeviceManager>,
+    config: &Arc<Mutex<Config>>,
     errors: &Arc<Mutex<Vec<String>>>,
     ready: &[String],
 ) {
     if let Some(words) = expired_words(&expire_waiting(unix_now())) {
         push_error(errors, words);
     }
-    if ready.is_empty() {
+    let any = WAITING
+        .lock()
+        .is_ok_and(|waiting| waiting.iter().any(|file| ready.contains(&file.device_id)));
+    if !any {
         return;
     }
+    let (sessions, config) = (Arc::clone(sessions), Arc::clone(config));
+    let (errors, ready) = (Arc::clone(errors), ready.to_vec());
+    flush_on_a_thread(move || flush_now(&sessions, &config, &errors, &ready));
+}
+
+fn flush_now(
+    sessions: &Arc<DeviceManager>,
+    config: &Arc<Mutex<Config>>,
+    errors: &Arc<Mutex<Vec<String>>>,
+    ready: &[String],
+) {
     let most = crate::device_links::webrtc::transfer_board::room()
         .min(FLUSH_AT_ONCE)
         .saturating_sub(QUEUED.load(Ordering::Acquire));
@@ -510,52 +589,40 @@ pub(super) fn flush_waiting(
     for file in go {
         // A refusal (not connected after all, the queue full) keeps the file
         // waiting: it is dropped only by age or by the person.
-        if !queue_send(sessions, errors, &file.device_id, file.path.clone(), true) {
+        let target = (file.device_id.as_str(), file.phone.as_str());
+        if !queue_send(sessions, config, errors, target, file.path.clone(), true) {
             refused.push(file);
         }
     }
     put_back(refused);
 }
 
-/// Queues `path` with the transfer manager of `device_id`'s ready transport.
+/// Queues `path` for a connected device (its id and name).
 fn queue_send(
-    sessions: &Arc<crate::device_links::core::DeviceManager>,
+    sessions: &Arc<DeviceManager>,
+    config: &Arc<Mutex<Config>>,
     errors: &Arc<Mutex<Vec<String>>>,
-    device_id: &str,
+    (device_id, phone): (&str, &str),
     file_path: PathBuf,
     from_waiting: bool,
 ) -> bool {
-    let mut transport = match FeatureTransport::for_device(sessions, device_id) {
-        Ok(transport) if transport.is_ready() => transport,
-        Ok(_) | Err(_) => {
-            debug_log!("[Daemon] File transfer for {device_id} was not started: not connected");
-            if !from_waiting {
-                push_error(
-                    errors,
-                    "That device isn't connected, so the file was not sent".to_string(),
-                );
-            }
-            return false;
+    let Some(transport) = ready_transport(sessions, device_id) else {
+        debug_log!("[Daemon] File transfer for {device_id} was not started: not connected");
+        if !from_waiting {
+            push_error(
+                errors,
+                "That device isn't connected, so the file was not sent".to_string(),
+            );
         }
+        return false;
     };
     // A click on a phone that does not answer fails now, not after the
     // transfer's own timeouts. (Not for a flush of waiting files: the phone
-    // just became ready, and that runs on the daemon's tick.)
+    // just became ready.)
     if !from_waiting {
         if let Err(error) = transport.preflight() {
             push_error(errors, error);
             return false;
-        }
-        // A fresh snapshot: the session may have been replaced during the wait.
-        match FeatureTransport::for_device(sessions, device_id) {
-            Ok(fresh) if fresh.is_ready() => transport = fresh,
-            _ => {
-                push_error(
-                    errors,
-                    "That device isn't connected, so the file was not sent".to_string(),
-                );
-                return false;
-            }
         }
     }
     if QUEUED.fetch_add(1, Ordering::AcqRel) >= MAX_QUEUED {
@@ -573,11 +640,13 @@ fn queue_send(
         |name| name.to_string_lossy().into_owned(),
     );
     let job = SendJob {
-        transport,
+        sessions: Arc::clone(sessions),
+        config: Arc::clone(config),
         path: file_path,
         device_id: device_id.to_string(),
+        phone: phone.to_string(),
         errors: Arc::clone(errors),
-        preparing: Preparing::new(device_id, &name),
+        _preparing: Preparing::new(device_id, &name),
     };
     if preparer().send(job).is_err() {
         QUEUED.fetch_sub(1, Ordering::AcqRel);
@@ -592,9 +661,13 @@ fn queue_send(
 
 impl DaemonWorker {
     pub(super) fn send_file(&self, device_id: &str, file_path: PathBuf) {
-        let ready = FeatureTransport::for_device(&self.sessions, device_id)
-            .is_ok_and(|transport| transport.is_ready());
-        if !ready {
+        let phone = self
+            .devices
+            .lock()
+            .ok()
+            .and_then(|devices| devices.get(device_id).map(|device| device.name.clone()))
+            .unwrap_or_else(|| "the device".to_string());
+        if ready_transport(&self.sessions, device_id).is_none() {
             let paired = self
                 .config
                 .lock()
@@ -603,12 +676,6 @@ impl DaemonWorker {
                 push_error(&self.errors, "That device isn't paired".to_string());
                 return;
             }
-            let phone = self
-                .devices
-                .lock()
-                .ok()
-                .and_then(|devices| devices.get(device_id).map(|device| device.name.clone()))
-                .unwrap_or_else(|| "the device".to_string());
             let identity = self
                 .config
                 .lock()
@@ -621,7 +688,14 @@ impl DaemonWorker {
             }
             return;
         }
-        queue_send(&self.sessions, &self.errors, device_id, file_path, false);
+        queue_send(
+            &self.sessions,
+            &self.config,
+            &self.errors,
+            (device_id, &phone),
+            file_path,
+            false,
+        );
     }
 
     pub(super) fn cancel_transfer(&self, device_id: &str, transfer_id: &str) {
@@ -773,6 +847,61 @@ mod waiting_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A queued file whose connection is gone by its turn waits for the next
+    /// one; one of a device no longer paired is refused, and said.
+    #[test]
+    fn a_queued_file_whose_connection_is_gone_waits_for_the_next_one() {
+        let dir = scratch("gone");
+        let file = dir.join("photo.jpg");
+        std::fs::write(&file, "x").unwrap();
+        let mut stored = Config::load_from_dir(dir.join("config")).unwrap();
+        let phone = crate::device_links::device_info::DeviceInfo::local(
+            "queued-phone".into(),
+            "Pixel".into(),
+        );
+        stored.trust_device(&phone, "pem".into()).unwrap();
+        let config = Arc::new(Mutex::new(stored));
+        let errors = Arc::new(Mutex::new(Vec::new()));
+        for device in ["queued-phone", "stranger-phone"] {
+            run_job(SendJob {
+                sessions: Arc::new(DeviceManager::default()),
+                config: Arc::clone(&config),
+                path: file.clone(),
+                device_id: device.into(),
+                phone: "Pixel".into(),
+                errors: Arc::clone(&errors),
+                _preparing: Preparing::new(device, "photo.jpg"),
+            });
+        }
+        assert_eq!(waiting_files("queued-phone"), vec![file]);
+        assert!(waiting_files("stranger-phone").is_empty());
+        let said = errors.lock().unwrap().clone();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].contains("isn't paired"), "{said:?}");
+        clear_waiting("queued-phone");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A file on a dead network share blocks its look for minutes: the
+    /// caller goes on, and a second look is not started on top.
+    #[test]
+    fn a_blocked_look_at_the_files_does_not_hold_the_caller() {
+        let (release, blocked) = channel::<()>();
+        let (finished, wait) = channel::<()>();
+        assert!(flush_on_a_thread(move || {
+            let _ = blocked.recv();
+            let _ = finished.send(());
+        }));
+        assert!(!flush_on_a_thread(|| {}), "one at a time");
+        release.send(()).unwrap();
+        wait.recv().unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !flush_on_a_thread(|| {}) {
+            assert!(std::time::Instant::now() < until, "it can run again");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
     fn scratch(tag: &str) -> PathBuf {
         let dir =
             std::env::temp_dir().join(format!("desklink-queue-{tag}-{}", uuid::Uuid::new_v4()));
@@ -855,7 +984,9 @@ mod waiting_tests {
             kept.iter().map(|file| file.queued_at).collect::<Vec<_>>(),
             vec![10, 11, 10 + day]
         );
-        let many: Vec<Waiting> = (0..250).map(|_| entry("p", &file, 100)).collect();
+        let many: Vec<Waiting> = (0..MAX_WAITING_FILES + 50)
+            .map(|_| entry("p", &file, 100))
+            .collect();
         save_queue(&state, &many);
         assert_eq!(load_queue(&state).len(), MAX_WAITING_FILES);
         let _ = std::fs::remove_dir_all(&dir);

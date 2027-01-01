@@ -22,6 +22,9 @@ import org.desklink.mobile.plugins.mousereceiver.MouseReceiverService
 import org.desklink.mobile.plugins.screen.SessionLiveNotification
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 
+/** The "Fix Glide" notification. */
+internal const val FIX_GLIDE_ID = 1741
+
 /**
  * F4 glide, KDE Connect's `shareinputdevices` edge protocol: the desk's pointer enters across an
  * edge (G1), its mousepad packets move the accessibility cursor (G2), and reaching the same edge
@@ -238,7 +241,7 @@ class InputDevicesReceiverPlugin : Plugin() {
         if (!manager.areNotificationsEnabled()) return tell(context.getString(R.string.glide_fix_text, desk))
         SessionLiveNotification.ensureChannel(context)
         val open = android.app.PendingIntent.getActivity(
-            context, 1741, Intent(context, org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity::class.java),
+            context, FIX_GLIDE_ID, Intent(context, org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity::class.java),
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
         )
         val n = androidx.core.app.NotificationCompat.Builder(context, SessionLiveNotification.CHANNEL)
@@ -251,7 +254,7 @@ class InputDevicesReceiverPlugin : Plugin() {
             .setContentIntent(open)
             .addAction(R.drawable.sym_mouse, context.getString(R.string.glide_fix_action), open)
             .build()
-        try { manager.notify(1741, n) } catch (_: SecurityException) { /* POST_NOTIFICATIONS revoked since the check above */ }
+        try { manager.notify(FIX_GLIDE_ID, n) } catch (_: SecurityException) { /* POST_NOTIFICATIONS revoked since the check above */ }
     }
 
     /** `desklink.shareinputdevices {allowed: true, entered: true}`: a state report that also answers the enter. */

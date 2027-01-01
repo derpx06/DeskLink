@@ -135,9 +135,9 @@ object PhoneCapture {
 
     fun openable(ageMs: Long) = ageMs in 0..OPEN_WITHIN_MS
 
-    /** The link to [deviceId] is gone: what it asked for is dropped, not shown later. */
+    /** The link to [deviceId] is gone: what it asked for is dropped, not shown later. One already on screen stays: its pages would be lost. */
     fun withdrawn(context: Context, deviceId: String) {
-        if (current?.deviceId != deviceId) return
+        if (current?.deviceId != deviceId || opened) return
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
         current = null
     }

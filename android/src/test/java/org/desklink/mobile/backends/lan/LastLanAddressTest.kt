@@ -55,17 +55,19 @@ class LastLanAddressTest {
     }
 
     @Test
-    fun onlyKnownPortsAreDialledAndABackedOffAddressWaits() {
+    fun anUnknownPortIsDialledAtTheFirstOfTheRangeAndABackedOffAddressWaits() {
         val backoff = DialBackoff()
         val stored = mapOf(
             "desk" to listOf(Known("192.168.1.9", 1716), Known("192.168.1.8", 0), Known("192.168.1.7", 1717)),
             "linked" to listOf(Known("192.168.1.5", 1716)),
         )
-        fun dialed(now: Long) = LastLanAddress.dialTargets(stored, setOf("linked"), backoff, now).map { it.address.hostAddress }
-        assertEquals(listOf("192.168.1.9", "192.168.1.7"), dialed(0))
+        fun dialed(now: Long) = LastLanAddress.dialTargets(stored, setOf("linked"), backoff, now).map { "${it.address.hostAddress}:${it.port}" }
+        val all = listOf("192.168.1.9:1716", "192.168.1.8:1716", "192.168.1.7:1717")
+        assertEquals(all, dialed(0))
         backoff.failed("desk/192.168.1.9:1716", 0)
-        assertEquals(listOf("192.168.1.7"), dialed(1_000))
-        assertEquals(listOf("192.168.1.9", "192.168.1.7"), dialed(DialBackoff.FIRST_DELAY_MS))
+        backoff.failed("desk/192.168.1.8:1716", 0) // a wrong guess waits like any other
+        assertEquals(listOf("192.168.1.7:1717"), dialed(1_000))
+        assertEquals(all, dialed(DialBackoff.FIRST_DELAY_MS))
     }
 
     @Test

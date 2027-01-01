@@ -246,8 +246,10 @@ pub(crate) fn reconcile_connection_status(
                 crate::device_links::device::versions_skew(crate::config::VERSION, theirs)
             })
         {
-            device.last_error = Some(crate::device_links::webrtc::coordinator::update_words(
-                &device.name,
+            // Either side may be the older one.
+            device.last_error = Some(format!(
+                "{} or on this computer, so both match",
+                crate::device_links::webrtc::coordinator::update_words(&device.name)
             ));
         }
 
@@ -307,7 +309,7 @@ pub(crate) fn reconcile_connection_status(
     for work in after {
         match work {
             AfterLock::Ready(id, ready) => connection_log::note_ready(&id, ready),
-            AfterLock::ReleaseMedia(id) => crate::device_links::calls::hold_media(&id, false),
+            AfterLock::ReleaseMedia(id) => crate::device_links::calls::phone_lost(&id),
             AfterLock::ForgetActivity(id) => {
                 crate::device_links::sync::forget_feature(&id, "activity")
             }
@@ -1645,11 +1647,12 @@ mod tests {
         reconcile_connection_status(&devices, std::slice::from_ref(&offline));
         assert_eq!(devices.lock().unwrap()[&info.id].last_error, None);
         reconcile_connection_status(&devices, std::slice::from_ref(&connection));
-        let error = devices.lock().unwrap()[&info.id].last_error.clone();
-        assert_eq!(
-            error.as_deref(),
-            Some(crate::device_links::webrtc::coordinator::update_words(&info.name).as_str())
-        );
+        let error = devices.lock().unwrap()[&info.id]
+            .last_error
+            .clone()
+            .unwrap();
+        let there = crate::device_links::webrtc::coordinator::update_words(&info.name);
+        assert_eq!(error, format!("{there} or on this computer, so both match"));
     }
 
     /// A failed setup is news for a minute; on a phone away for hours it only

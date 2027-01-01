@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.components.DeskBottomSheet
-import org.desklink.mobile.ui.compose.components.DeskSearchField
+import org.desklink.mobile.ui.compose.components.GlassSearchField
 import org.desklink.mobile.ui.compose.tokens
 
 /**
@@ -53,10 +53,10 @@ fun FindBar(c: EditorController, onStep: () -> Unit, onClose: () -> Unit, modifi
     LaunchedEffect(c.findQuery) { c.findIndex = 0; onStep() }
     val count = if (c.findQuery.isBlank()) "" else if (matches.isEmpty()) stringResource(R.string.nr_find_none) else stringResource(R.string.nr_find_count, c.findIndex.coerceIn(0, matches.lastIndex) + 1, matches.size)
     Row(modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        DeskSearchField(
+        GlassSearchField(
             value = c.findQuery, onValueChange = { c.findQuery = it },
             placeholder = stringResource(R.string.nr_find_hint), clearLabel = stringResource(R.string.nr_find_clear),
-            focusRequester = focus, onSearch = { c.findStep(1); onStep() },
+            focusRequester = focus, onSearch = { c.findStep(1); onStep() }, magnifier = false,
             modifier = Modifier.weight(1f).onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (e.key) {

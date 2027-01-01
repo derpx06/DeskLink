@@ -200,7 +200,24 @@ class LegacyBehaviourTest {
 
     @Test fun anEmptyNetworkListSaysSo() {
         compose.setContent { DeskLinkTheme(compose.activity) { TrustedNetworksScreen(false, emptyList(), null, {}, {}, {}, {}) } }
-        compose.onNodeWithText("Add a Wi-Fi name to limit discovery to it").assertExists()
+        compose.onNodeWithText("No Wi-Fi chosen yet, so DeskLink looks for computers on none. Add the one you are on.").assertExists()
+        // No name to offer: why, and the way to it.
+        compose.onNodeWithText("Open Location settings").assertExists()
+    }
+
+    /** Without the location permission the list cannot be made, but going back to every network needs none. */
+    @Test fun allowAllCanBeTurnedOnAgainWithoutThePermission() {
+        val helper = org.desklink.mobile.helpers.TrustedNetworkHelper(compose.activity)
+        helper.allNetworksAllowed = false
+        val screen = org.robolectric.Robolectric.buildActivity(org.desklink.mobile.ui.TrustedNetworksActivity::class.java).setup()
+        try {
+            org.desklink.mobile.ui.TrustedNetworksActivity::class.java.getDeclaredMethod("chooseAllowAll", Boolean::class.javaPrimitiveType)
+                .apply { isAccessible = true }.invoke(screen.get(), true)
+            assertTrue(helper.allNetworksAllowed)
+        } finally {
+            helper.allNetworksAllowed = true
+            screen.pause().stop().destroy()
+        }
     }
 
     // ---- notification apps ---------------------------------------------------------------------

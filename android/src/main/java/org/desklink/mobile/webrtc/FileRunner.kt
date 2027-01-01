@@ -53,5 +53,6 @@ class ThreadFileRunner : FileRunner {
         runCatching { executor.schedule(loop, periodMs, TimeUnit.MILLISECONDS) }
     }
 
-    fun shutdown() = executor.shutdownNow()
+    /** What was posted still runs (the last of it suspends the transfers, which is what ends a send waiting on one). */
+    fun shutdown() = executor.shutdown()
 }

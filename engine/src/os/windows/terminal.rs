@@ -223,7 +223,8 @@ pub(crate) fn end_with_shell(pid: Option<u32>, master: &Master) {
 }
 
 /// What the console is sent for what was typed. It loses every character beyond the first 65,536 (emoji) that comes as
-/// plain UTF-8, so those go as its own key presses (win32-input-mode, which ConPTY asks for), one for each UTF-16 half.
+/// plain UTF-8, so those go as its own key presses (win32-input-mode), one for each UTF-16 half. Called only while the
+/// console asks for those (`KeyPresses`).
 /// `cut` keeps the start of one whose rest is still to come.
 pub(crate) fn typed(bytes: Vec<u8>, cut: &mut Vec<u8>) -> Vec<u8> {
     // Only a character of four bytes starts so.

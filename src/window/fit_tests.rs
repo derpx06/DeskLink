@@ -308,3 +308,51 @@ fn every_page_fits_a_short_window() {
         assert!(wrong.is_empty(), "taller than {SHORT} px: {wrong:?}");
     });
 }
+
+/// The shown `AdwBreakpointBin`s under `root`, each with what its child needs
+/// and has. A bin asks only for its own request, so the tests above cannot see
+/// a child taller than it: that is cut, and out of a scroller's reach.
+fn bins(root: &gtk::Widget) -> Vec<(i32, i32)> {
+    named_widgets(root, "")
+        .into_iter()
+        .filter(|widget| widget.is_mapped())
+        .filter_map(|widget| widget.downcast::<adw::BreakpointBin>().ok())
+        .filter_map(|bin| Some((bin.child()?, bin.height())))
+        .map(|(child, has)| {
+            let needs = child.measure(gtk::Orientation::Vertical, child.width()).0;
+            (needs, has)
+        })
+        .collect()
+}
+
+#[test]
+fn pairing_is_scrolled_not_cut_in_a_short_window() {
+    crate::test_display::run(|| {
+        let styles = load_styles();
+        for width in [480, 1000] {
+            let window = window_at(width);
+            window.set_default_size(width, 420);
+            window.show_discovery_dialog(true);
+            spin();
+            let dialog = window.visible_dialog().expect("the pairing window");
+            let pair = bins(dialog.upcast_ref());
+            dialog.force_close();
+            spin();
+            window.imp().fake_devices.borrow_mut().clear();
+            window.refresh_devices();
+            spin();
+            let first = bins(window.imp().welcome_body.get().upcast_ref());
+            window.close();
+            for (page, bins) in [("pairing window", pair), ("first device", first)] {
+                assert!(!bins.is_empty(), "{page} at {width}: not shown");
+                for (needs, has) in bins {
+                    assert!(needs <= has, "{page} at {width}: needs {needs}, has {has}");
+                }
+            }
+        }
+        let display = gtk::gdk::Display::default().expect("a display");
+        for sheet in &styles {
+            gtk::style_context_remove_provider_for_display(&display, sheet);
+        }
+    });
+}
