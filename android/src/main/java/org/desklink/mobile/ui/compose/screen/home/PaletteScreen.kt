@@ -140,6 +140,9 @@ fun PaletteScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialQuery) }
+    val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    // The list holds on to the row at its top while the rows change, so better matches for the new words would come in above it, unseen.
+    val search = { words: String -> query = words; scroll.requestScrollToItem(0) }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -196,9 +199,9 @@ fun PaletteScreen(
             .then(if (all) Modifier.navigationBarsPadding() else Modifier.screenTopPadding())
             .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets(bottom = bar))),
     ) {
-        val search: @Composable (Modifier) -> Unit = { m ->
+        val field: @Composable (Modifier) -> Unit = { m ->
             DeskSearchField(
-                query, { query = it }, stringResource(if (all) R.string.all_search_hint else R.string.palette_hint), stringResource(R.string.palette_clear), m, focus,
+                query, search, stringResource(if (all) R.string.all_search_hint else R.string.palette_hint), stringResource(R.string.palette_clear), m, focus,
                 // The Search / Enter key runs the best match (the list is already filtered as you type); with none it puts the keyboard away.
                 onSearch = {
                     val top = sections.firstOrNull()?.items?.firstOrNull()
@@ -211,7 +214,6 @@ fun PaletteScreen(
         val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
         val columns = when { fontScale > org.desklink.mobile.ui.compose.TextScale.CROWDED || configuration.screenWidthDp < 340 -> 1; configuration.screenWidthDp >= 600 -> 3; else -> 2 }
         val rows = remember(sections, query, all, built, columns) { paletteRows(all && query.isBlank(), sections, columns) }
-        val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
         val list: @Composable (Modifier, androidx.compose.ui.unit.Dp) -> Unit = { fill, top -> androidx.compose.foundation.lazy.LazyColumn(
             fill, scroll,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = top + 4.dp, bottom = if (all) 40.dp else 24.dp),
@@ -240,7 +242,7 @@ fun PaletteScreen(
                 }
             }
             if (sections.isEmpty() && !(all && query.isBlank()) && built.items.isNotEmpty()) {
-                item(key = "empty") { NothingFound(query.trim(), onClear = { query = "" }) }
+                item(key = "empty") { NothingFound(query.trim(), onClear = { search("") }) }
             }
         } }
         if (all) androidx.compose.runtime.CompositionLocalProvider(LocalPageGlow provides glow) {
@@ -250,7 +252,7 @@ fun PaletteScreen(
                     org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_arrow_back, stringResource(R.string.navigate_up), close, Modifier.offset(x = (-5).dp))
                     org.desklink.mobile.ui.compose.screen.settings.PageTitle(stringResource(R.string.home_all_actions))
                     if (query.isBlank()) Text(stringResource(R.string.all_subtitle, state.name), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = tokens.textDim, modifier = Modifier.padding(top = 6.dp))
-                    search(Modifier.padding(top = 16.dp, bottom = 8.dp))
+                    field(Modifier.padding(top = 16.dp, bottom = 8.dp))
                 }
             }) { top ->
                 org.desklink.mobile.ui.compose.TrackAtmosphere(scroll)
@@ -259,7 +261,7 @@ fun PaletteScreen(
         } else {
             Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_arrow_back, stringResource(R.string.palette_close), close)
-                search(Modifier.weight(1f))
+                field(Modifier.weight(1f))
             }
             list(Modifier.weight(1f), 0.dp)
         }
