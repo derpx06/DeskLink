@@ -105,7 +105,7 @@ Filename: "{app}\DeskLink.exe"; Flags: nowait skipifnotsilent; Check: WasAsked; 
 var
   { Set when the files begin to be replaced: the app's folder, and the one in it where the version that was here waits. }
   App, Before: String;
-  WasOpen, Finished: Boolean;
+  WasOpen, WasThere, Finished: Boolean;
 
 function GetWindowThreadProcessId(Wnd: HWND; var Id: DWORD): DWORD; external 'GetWindowThreadProcessId@user32.dll stdcall';
 function OpenProcess(Access: DWORD; Inherit: BOOL; Id: DWORD): THandle; external 'OpenProcess@kernel32.dll stdcall';
@@ -113,10 +113,9 @@ function WaitForSingleObject(What: THandle; Time: DWORD): DWORD; external 'WaitF
 function TerminateProcess(Process: THandle; Code: UINT): BOOL; external 'TerminateProcess@kernel32.dll stdcall';
 function CloseHandle(What: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
 
-{ The uninstaller is there when DeskLink was installed before. }
 function IsNew: Boolean;
 begin
-  Result := not FileExists(ExpandConstant('{app}\unins000.exe')) and not FileExists(ExpandConstant('{app}\before-update\unins000.exe'));
+  Result := not WasThere;
 end;
 
 { `/OPEN` with a silent start: a person asked for it (install.ps1), so the window opens at the end. }
@@ -190,6 +189,8 @@ var
   Process: THandle;
 begin
   Result := '';
+  { Asked now: Setup writes its uninstaller before everything else. }
+  WasThere := FileExists(ExpandConstant('{app}\unins000.exe'));
   Tray := FindWindowByClassName('DeskLink.Tray');
   if (Tray = 0) or (GetWindowThreadProcessId(Tray, Id) = 0) then Exit;
   WasOpen := True;
