@@ -21,6 +21,14 @@ class DeviceInfoVersionTest {
         assertFalse(DeviceInfo.versionsSkew("1.3.0", ""))
     }
 
+    /** A computer that is off or on another network is away, not in need of an update, whatever version it last had. */
+    @Test
+    fun onlyAComputerThatIsThereAndCannotConnectNeedsAnUpdate() {
+        assertTrue(DeviceInfo.updateNeeded(ready = false, reachable = true, own = "0.4.0", peer = "0.5.0"))
+        assertFalse(DeviceInfo.updateNeeded(ready = false, reachable = false, own = "0.4.0", peer = "0.5.0"))
+        assertFalse(DeviceInfo.updateNeeded(ready = true, reachable = true, own = "0.4.0", peer = "0.5.0"))
+    }
+
     @Test
     fun aVersionFromTheWireIsBoundedAndPlain() {
         assertEquals("1.3.0", DeviceInfo.cleanAppVersion("1.3.0"))
