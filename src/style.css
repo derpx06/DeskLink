@@ -166,6 +166,8 @@ button.dl-side-status.rail { padding: 0; min-width: 0; }
   font-size: 0.93em;
   font-weight: 500;
 }
+/* The invitation under "Star on GitHub". */
+.navigation-sidebar .nav-sub { font-size: 0.86em; font-weight: 400; opacity: 0.8; }
 .navigation-sidebar > row:hover { background-color: alpha(@dl_text, 0.08); color: @dl_text; }
 .navigation-sidebar > row:selected .nav-icon { color: @dl_accent_text; }
 .navigation-sidebar > row:selected {

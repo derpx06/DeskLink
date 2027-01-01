@@ -19,5 +19,6 @@ data class AboutData(
     val developerURL: String? = null,
     val bugURL: String? = null,
     val sourceCodeURL: String? = null,
+    val contributeURL: String? = null,
     val privacyURL: String? = null,
 )

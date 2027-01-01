@@ -10,12 +10,18 @@ use gtk::glib;
 use super::ui_kit::{button, status_dot, status_pill, ButtonKind, Tone};
 use super::{DesklinkWindow, MAIN_PAGES, PAGES};
 use crate::device_links::device::DeviceView;
-use crate::present::{link_bars, Presentation};
+use crate::present::{
+    about::{INVITE, REPO, STAR},
+    link_bars, Presentation,
+};
 use crate::window::ui_kit::presence_dot;
 
 /// Where the last selected device is kept: `~/.config/desklink/last-device`,
 /// beside the `appearance` file. Its own file, so the pairing records are
 /// never rewritten for it.
+/// The name of the sidebar's one row that is not a page: it opens GitHub.
+const STAR_ROW: &str = "star";
+
 fn last_device_path() -> Option<std::path::PathBuf> {
     Some(dirs::config_dir()?.join("desklink").join("last-device"))
 }
@@ -401,7 +407,9 @@ impl Sidebar {
     pub(super) fn new(win: &DesklinkWindow) -> Self {
         let imp = win.imp();
         let mut rows = Vec::new();
-        for (index, (name, title, icon)) in PAGES.iter().enumerate() {
+        // Under Settings, last of all: seen, never in the way.
+        let star = [(STAR_ROW, STAR, "desklink-star-symbolic")];
+        for (index, (name, title, icon)) in PAGES.iter().chain(&star).enumerate() {
             // All actions has no row: Home, the menu and Find anything open it.
             if *name == "actions" {
                 continue;
@@ -419,15 +427,26 @@ impl Sidebar {
                 )
                 .build();
             content.append(&glyph);
-            content.append(
-                &gtk::Label::builder()
-                    .label(*title)
+            let words = |text: &str, classes: &[&str]| {
+                gtk::Label::builder()
+                    .label(text)
                     .xalign(0.0)
                     .hexpand(true)
                     .ellipsize(gtk::pango::EllipsizeMode::End)
-                    .css_classes(["nav-label"])
-                    .build(),
-            );
+                    .css_classes(classes.to_vec())
+                    .build()
+            };
+            if *name == STAR_ROW {
+                let two = gtk::Box::builder()
+                    .orientation(gtk::Orientation::Vertical)
+                    .valign(gtk::Align::Center)
+                    .build();
+                two.append(&words(title, &["nav-label"]));
+                two.append(&words(INVITE, &["nav-label", "nav-sub"]));
+                content.append(&two);
+            } else {
+                content.append(&words(title, &["nav-label"]));
+            }
             let end = gtk::Box::builder()
                 .spacing(8)
                 .valign(gtk::Align::Center)
@@ -447,7 +466,16 @@ impl Sidebar {
             let window = win.downgrade();
             list.connect_row_activated(move |_, row| {
                 if let Some(window) = window.upgrade() {
-                    window.show_page(&row.widget_name());
+                    if row.widget_name() == STAR_ROW {
+                        let told = window.downgrade();
+                        crate::about::visit(&window, REPO, move |words| {
+                            if let Some(window) = told.upgrade() {
+                                window.show_feature_toast(words);
+                            }
+                        });
+                    } else {
+                        window.show_page(&row.widget_name());
+                    }
                     // Settings opens a dialog and leaves the page as it was:
                     // the list's own selection must go back to that page.
                     let page = window.imp().page.borrow().clone();
@@ -1223,12 +1251,12 @@ impl Sidebar {
                 end.remove(&child);
             }
             // A device still pairing has only its overview.
-            let open = device.trusted || name == "home";
+            let open = device.trusted || name == "home" || name == STAR_ROW;
             row.set_sensitive(open);
             let title = PAGES
                 .iter()
                 .find(|(page, _, _)| page == name)
-                .map_or("", |(_, title, _)| *title);
+                .map_or(STAR, |(_, title, _)| *title);
             // Greyed, never silent: the pointer and a screen reader hear why.
             let why = (!open).then(|| format!("Opens once {} is paired", device.name));
             let accel = match name.as_str() {
@@ -1238,9 +1266,13 @@ impl Sidebar {
                     .find(|(known, _)| *known == page)
                     .map(|(_, accel)| *accel),
             };
-            row.set_tooltip_text(Some(
-                &why.clone().unwrap_or_else(|| words::row_tip(title, accel)),
-            ));
+            row.set_tooltip_text(Some(&why.clone().unwrap_or_else(|| {
+                if name == STAR_ROW {
+                    format!("{STAR}: see the code, star it or help build it")
+                } else {
+                    words::row_tip(title, accel)
+                }
+            })));
             let badge = match name.as_str() {
                 "terminals" if !sessions.is_empty() => Some(words::Badge::Count(sessions.len())),
                 "files" if moving > 0 => Some(words::Badge::Count(moving)),
@@ -1785,6 +1817,10 @@ mod tests {
             assert_eq!(sidebar.status_percent.text(), "50%");
             sidebar.update_status(&phone(), &[]);
             assert!(!sidebar.status_reveal.reveals_child());
+            let (last, star, _, _) = sidebar.rows.last().unwrap();
+            assert_eq!(last, STAR_ROW, "under Settings, last");
+            assert!(star.is_sensitive());
+            assert!(star.tooltip_text().unwrap().contains(STAR));
             for (page, row, _, _) in &sidebar.rows {
                 let tip = row.tooltip_text().expect("every row has a tooltip");
                 assert!(

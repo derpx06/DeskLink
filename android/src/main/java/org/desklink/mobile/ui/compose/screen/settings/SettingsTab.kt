@@ -201,9 +201,10 @@ fun SettingsTab(
             // A route that is not a page of this list (stale, or one with no computer paired) shows the first page.
             val guideShown = route == GUIDE_ROUTE
             val shown = if (guideShown) GUIDE_ROUTE else route?.takeIf { SettingsPage.groupOf(it) in pages } ?: pages.first().route
-            val selected = if (guideShown) null else SettingsPage.groupOf(shown)
+            val aboutShown = shown == SettingsPage.ABOUT
+            val selected = if (guideShown || aboutShown) null else SettingsPage.groupOf(shown)
             androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
-                Box(Modifier.width(listWidth).fillMaxHeight()) { androidx.compose.runtime.CompositionLocalProvider(LocalSettingsList provides true) { SettingsList(desk, actions, onSelect, waitingPermissions, onSwitchComputer, onGuide, selected = selected, guideSelected = guideShown, split = true, initialQuery = initialQuery, updatesConfigured = updatesConfigured) } }
+                Box(Modifier.width(listWidth).fillMaxHeight()) { androidx.compose.runtime.CompositionLocalProvider(LocalSettingsList provides true) { SettingsList(desk, actions, onSelect, waitingPermissions, onSwitchComputer, onGuide, selected = selected, guideSelected = guideShown, aboutSelected = aboutShown, split = true, initialQuery = initialQuery, updatesConfigured = updatesConfigured) } }
                 // The open page sits in the design's translucent, rounded detail pane; the list beside it has no panel.
                 Box(Modifier.weight(1f).fillMaxHeight().screenTopPadding().padding(end = 22.dp, bottom = 18.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)), contentAlignment = Alignment.TopCenter) {
                     Box(Modifier.widthIn(max = 640.dp).fillMaxHeight()) {
@@ -264,6 +265,8 @@ private fun SettingsList(
     selected: SettingsPage? = null,
     /** The guide is the pane open: its row is marked. */
     guideSelected: Boolean = false,
+    /** And About's, which opens from this list as well as from Advanced. */
+    aboutSelected: Boolean = false,
     /** Beside a page: the quick switches are on the pages, so the list leaves them out and shows the pages. */
     split: Boolean = false,
     initialQuery: String = "",
@@ -340,7 +343,18 @@ private fun SettingsList(
                 )
                 InsetDivider(if (roomy) 66.dp else 16.dp)
             }
-            GuideRow(roomy, guideSelected, onGuide)
+            MoreRow(R.drawable.sym_info, IconHues.notes, stringResource(R.string.guide_open), stringResource(R.string.guide_open_summary), roomy, guideSelected, onGuide) { Chevron() }
+            InsetDivider(if (roomy) 66.dp else 16.dp)
+            MoreRow(
+                R.drawable.sym_devices, IconHues.clipboard, stringResource(R.string.about),
+                stringResource(R.string.version, BuildConfig.VERSION_NAME.substringBefore('-')), roomy, aboutSelected, { onOpen(SettingsPage.ABOUT) },
+            ) { Chevron() }
+            InsetDivider(if (roomy) 66.dp else 16.dp)
+            val repo = stringResource(R.string.source_code_url)
+            MoreRow(
+                R.drawable.sym_star, IconHues.notes, stringResource(R.string.star_on_github), stringResource(R.string.star_on_github_summary), roomy, false,
+                { org.desklink.mobile.helpers.SystemSettingsOpener.openInBrowser(context, repo) },
+            ) { Icon(painterResource(R.drawable.sym_open_in_new), contentDescription = null, tint = t.textDim, modifier = Modifier.size(18.dp)) }
         }
         if (desk != null && !split) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -478,21 +492,24 @@ private fun Modifier.rowWash(color: androidx.compose.ui.graphics.Color, strength
     )
 }
 
-/** "Get started guide" as the last row of the list's group. */
+/** The last rows of the list's group, which are not sections: the guide, About and GitHub. */
 @Composable
-private fun GuideRow(roomy: Boolean, selected: Boolean, onClick: () -> Unit) {
+private fun MoreRow(
+    @androidx.annotation.DrawableRes icon: Int, hue: androidx.compose.ui.graphics.Color, title: String, line: String,
+    roomy: Boolean, selected: Boolean, onClick: () -> Unit, end: @Composable () -> Unit,
+) {
     val t = tokens
     Row(
         Modifier.fillMaxWidth().rowWash(t.accentContainer, if (selected) 1f else 0f)
             .semantics { if (selected) this.selected = true }.clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (roomy) SettingsTile(R.drawable.sym_info, hue = IconHues.notes)
+        if (roomy) SettingsTile(icon, hue = hue)
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.guide_open), style = DeskLinkType.rowTitle, color = t.text)
-            Text(stringResource(R.string.guide_open_summary), style = DeskLinkType.rowSummary, color = t.textDim)
+            Text(title, style = DeskLinkType.rowTitle, color = t.text)
+            Text(line, style = DeskLinkType.rowSummary, color = t.textDim)
         }
-        Chevron()
+        end()
     }
 }
 

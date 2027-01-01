@@ -123,6 +123,9 @@ fun AboutScreen(
                 aboutData.sourceCodeURL?.let { url ->
                     AboutRow(stringResource(R.string.source_code), R.drawable.ic_baseline_code_24, stringResource(R.string.about_source_code_summary), IconHues.link, { onOpenUrl(url) }) { OpenIcon() }
                 }
+                aboutData.contributeURL?.let { url ->
+                    AboutRow(stringResource(R.string.contribute), R.drawable.sym_star, stringResource(R.string.contribute_summary), IconHues.notes, { onOpenUrl(url) }) { OpenIcon() }
+                }
                 aboutData.privacyURL?.let { url ->
                     AboutRow(stringResource(R.string.privacy_policy), R.drawable.sym_encrypted, stringResource(R.string.privacy_policy_summary), IconHues.lock, { onOpenUrl(url) }) { OpenIcon() }
                 }

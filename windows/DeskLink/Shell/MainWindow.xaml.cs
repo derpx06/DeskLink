@@ -290,6 +290,23 @@ public sealed partial class MainWindow : Window
         thing = null;
     }
 
+    /// <summary>The one row that is not a page: DeskLink on GitHub, in the browser.</summary>
+    void Invoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItemContainer == StarRow) Visit(about => about.Repo);
+    }
+
+    /// <summary>Opens one of DeskLink's own pages in the browser.</summary>
+    public async void Visit(Func<AboutWords, string> where)
+    {
+        try
+        {
+            if (Desk.Ask<AboutWords>("about") is { } about && await Windows.System.Launcher.LaunchUriAsync(new(where(about)))) return;
+        }
+        catch (Exception reason) { Log.Write(reason.Message); }
+        Say("Could not open a browser. DeskLink is at github.com/derpx06/DeskLink", InfoBarSeverity.Error);
+    }
+
     /// <summary>The engine has started, or it has said why not: that is not left behind "Starting".</summary>
     public void Begin()
     {

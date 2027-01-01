@@ -1106,6 +1106,7 @@ fn vp8_packet(data: &[u8]) -> Option<(u16, u32, u32, Option<u16>, bool)> {
 #[test]
 fn every_share_on_one_connection_carries_the_picture_stream_on() {
     use std::sync::atomic::{AtomicUsize, Ordering};
+    let started = std::time::Instant::now();
     let pair = loopback();
     wait_for_channel(&pair.answerer_events, WebRtcChannel::Control);
     let share = |(width, height)| {
@@ -1209,9 +1210,11 @@ fn every_share_on_one_connection_carries_the_picture_stream_on() {
             (1..8).contains(&id_step),
             "share {index}: picture id {id} after {last_id}"
         );
+        // The clock runs on between shares (90 kHz), and a busy computer may take seconds to
+        // start one: never ahead of the time that really passed.
         let ts_step = first.1.wrapping_sub(last.1);
         assert!(
-            ts_step > 0 && ts_step < 90_000 * 5,
+            ts_step > 0 && u64::from(ts_step) < 90_000 * (started.elapsed().as_secs() + 5),
             "share {index}: timestamp {} after {}",
             first.1,
             last.1

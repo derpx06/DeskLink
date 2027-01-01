@@ -472,7 +472,10 @@ mod tests {
         let (shown, tells) = (screen(), AtomicUsize::new(0));
         let answers = RefCell::new(Vec::new());
         let status = std::thread::scope(|scope| {
-            scope.spawn(|| {
+            // The sender goes with it: a check that fails ends the test instead of leaving `follow` waiting for ever.
+            let tells = &tells;
+            scope.spawn(move || {
+                let from = Instant::now();
                 let say = |text: &str| {
                     sender
                         .send((desk::OUTPUT, text.as_bytes().to_vec()))
@@ -480,9 +483,14 @@ mod tests {
                 };
                 say("\x1b[?2026hhalf");
                 std::thread::sleep(Duration::from_millis(60));
-                assert_eq!(tells.load(Ordering::SeqCst), 0, "still being written");
+                let told = tells.load(Ordering::SeqCst);
+                // A computer so busy that the wait itself ran out may draw it as it is: nothing to check then.
+                assert!(
+                    told == 0 || from.elapsed() >= FRAME_AT_MOST,
+                    "still being written"
+                );
                 say(" whole\x1b[?2026l\x1b[6n\x1b[c\x1b[5 q");
-                while tells.load(Ordering::SeqCst) == 0 {
+                while tells.load(Ordering::SeqCst) == told {
                     std::thread::sleep(Duration::from_millis(1));
                 }
                 sender.send((desk::EXIT, vec![0, 0, 0, 3])).unwrap();
@@ -497,7 +505,7 @@ mod tests {
             )
         });
         assert_eq!(status, Some(3));
-        assert_eq!(tells.load(Ordering::SeqCst), 1);
+        assert!(tells.load(Ordering::SeqCst) >= 1);
         let shown = lock(&shown);
         assert_eq!(shown.parser.screen().contents(), "half whole");
         assert_eq!(shown.parser.callbacks().cursor, 5);

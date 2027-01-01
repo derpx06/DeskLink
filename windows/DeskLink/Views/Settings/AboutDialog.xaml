@@ -12,12 +12,20 @@
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="DeskLink" Style="{StaticResource DlCardTitle}" FontSize="34" />
                     <TextBlock x:Name="Version" Style="{StaticResource DlDim}" IsTextSelectionEnabled="True" />
+                    <HyperlinkButton x:Name="Maker" Margin="-8,0,0,0" Style="{StaticResource DlLink}" />
                 </StackPanel>
             </Grid>
-            <StackPanel Orientation="Horizontal" Margin="-8,0,0,0">
+            <!-- Two rows: five in one would be wider than the dialog. -->
+            <StackPanel Margin="-8,0,0,0">
+            <StackPanel Orientation="Horizontal">
+                <HyperlinkButton x:Name="Star" Content="Star on GitHub" Style="{StaticResource DlLink}" />
+                <HyperlinkButton x:Name="Help" Content="Want to contribute?" Style="{StaticResource DlLink}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
                 <HyperlinkButton x:Name="Site" Content="Website" Style="{StaticResource DlLink}" />
                 <HyperlinkButton x:Name="Issues" Content="Report a problem" Style="{StaticResource DlLink}" />
                 <HyperlinkButton x:Name="Private" Content="Privacy" Style="{StaticResource DlLink}" />
+            </StackPanel>
             </StackPanel>
             <StackPanel Spacing="8">
                 <TextBlock Text="What's new" Style="{StaticResource DlStrong}" AutomationProperties.HeadingLevel="Level2" />

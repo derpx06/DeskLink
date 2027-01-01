@@ -209,6 +209,21 @@ class GuideAndGlanceTest {
     }
 
     @Test
+    fun settingsOpensAboutAndGitHubFromItsOwnList() {
+        var opened: String? = null
+        val noop = SettingsActions(onPhoneClipboard = {}, onPhoneNotifications = {}, onDeskSetting = { _, _ -> }, onPhoneMedia = {}, onUnpair = {}, onEncryptionInfo = {}, onRecreate = {}, onMessage = {})
+        compose.setContent {
+            DeskLinkFixedTheme(compose.activity, false) {
+                SettingsTab(desk = null, actions = noop, route = null, onOpen = { opened = it }, onBack = {}, waitingPermissions = 0, about = {})
+            }
+        }
+        compose.onNodeWithText("About").performScrollTo().performClick()
+        assertEquals(org.desklink.mobile.ui.compose.screen.settings.SettingsPage.ABOUT, opened)
+        compose.onNodeWithText("Star on GitHub").performScrollTo().performClick()
+        assertEquals("https://github.com/derpx06/DeskLink", org.robolectric.Shadows.shadowOf(compose.activity).nextStartedActivity.dataString)
+    }
+
+    @Test
     fun welcomeAndTheChecklistAfterPairingOpenTheGuide() {
         var opened = 0
         var screen by androidx.compose.runtime.mutableStateOf(0)

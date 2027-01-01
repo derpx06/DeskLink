@@ -16,7 +16,9 @@ object SystemSettingsOpener {
     fun openInBrowser(context: Context, url: String): Boolean {
         val view = Intent(Intent.ACTION_VIEW, Uri.parse(url))
         val viaBrowser = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).setData(Uri.parse(url))
-        return tryStart(context, viaBrowser) || tryStart(context, view)
+        if (tryStart(context, viaBrowser) || tryStart(context, view)) return true
+        org.desklink.mobile.ui.compose.components.DeskToast.system(context, R.string.update_no_browser, long = true)
+        return false
     }
 
     /** Starts [intent] and says whether it opened; no fallback, no toast. */

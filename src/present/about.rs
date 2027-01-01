@@ -1,8 +1,17 @@
 //! What every About window says: whose DeskLink is, where to go, what is new and the notices it owes.
 
 pub(crate) const DEVELOPER: &str = "derpx06";
+/// Who made it, on GitHub.
+pub(crate) const PROFILE: &str = "https://github.com/derpx06";
 pub(crate) const COPYRIGHT: &str = "© 2026 derpx06 and the authors named in the source code";
-pub(crate) const WEBSITE: &str = "https://github.com/derpx06/DeskLink";
+pub(crate) const WEBSITE: &str = "https://desklink.derpx06.com";
+/// Where the code is: what "Star on GitHub" opens.
+pub(crate) const REPO: &str = "https://github.com/derpx06/DeskLink";
+pub(crate) const STAR: &str = "Star on GitHub";
+/// The invitation, and where it leads: how to help, for who comes new.
+pub(crate) const INVITE: &str = "Want to contribute?";
+pub(crate) const CONTRIBUTE: &str =
+    "https://github.com/derpx06/DeskLink/blob/master/CONTRIBUTING.md";
 pub(crate) const ISSUES: &str = "https://github.com/derpx06/DeskLink/issues";
 pub(crate) const PRIVACY: &str = "https://github.com/derpx06/DeskLink#privacy";
 

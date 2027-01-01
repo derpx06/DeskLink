@@ -683,8 +683,11 @@ pub(crate) fn about(daemon: &DaemonHandle) -> Value {
     json!({
         "version": crate::config::VERSION,
         "by": about::DEVELOPER,
+        "profile": about::PROFILE,
         "copyright": about::COPYRIGHT,
         "website": about::WEBSITE,
+        "repo": about::REPO,
+        "contribute": about::CONTRIBUTE,
         "issues": about::ISSUES,
         "privacy": about::PRIVACY,
         "news": { "lead": about::NEWS.0, "lines": about::NEWS.1 },

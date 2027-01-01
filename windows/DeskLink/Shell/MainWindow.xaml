@@ -31,7 +31,7 @@
              pointed at has the theme's own colour behind ours. -->
         <NavigationView x:Name="Nav" HighContrastAdjustment="None" Grid.Row="1" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False"
                         OpenPaneLength="264" CompactModeThresholdWidth="560" ExpandedModeThresholdWidth="900"
-                        SelectionChanged="Go" IsSettingsVisible="True">
+                        SelectionChanged="Go" ItemInvoked="Invoked" IsSettingsVisible="True">
             <NavigationView.PaneCustomContent>
                 <Button x:Name="DeviceCard" Opacity="0" Style="{StaticResource DlQuiet}" Margin="6,4,6,8" Padding="10"
                         Visibility="{x:Bind theme:Show.If(Nav.IsPaneOpen), Mode=OneWay}"
@@ -75,6 +75,15 @@
                     <Button.KeyboardAccelerators><KeyboardAccelerator Key="O" Modifiers="Control" /></Button.KeyboardAccelerators>
                 </Button>
             </NavigationView.PaneFooter>
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Name="StarRow" SelectsOnInvoked="False" AutomationProperties.Name="Star on GitHub" ToolTipService.ToolTip="Star on GitHub: see the code, star it or help build it">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE734;" /></NavigationViewItem.Icon>
+                    <StackPanel Margin="0,6">
+                        <TextBlock Text="Star on GitHub" />
+                        <TextBlock Text="Want to contribute?" Style="{StaticResource DlSmall}" TextWrapping="NoWrap" />
+                    </StackPanel>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
             <Grid HighContrastAdjustment="Auto" RowDefinitions="Auto,Auto,*">
                 <shell:Glow Grid.RowSpan="3" />
                 <people:CallBar x:Name="CallBar" />

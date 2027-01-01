@@ -28,6 +28,14 @@ shaped. Please report problems on the issue tracker.
 DeskLink speaks DeskLink Protocol v9. It grew out of KDE Connect but is not a
 KDE product and does not interoperate with KDE Connect peers.
 
+## Like it? Star it, or help build it
+
+A star on [GitHub](https://github.com/derpx06/DeskLink) helps other people find
+DeskLink. Help is welcome too, and not only code: try it on your phone and
+computer and [say what broke](https://github.com/derpx06/DeskLink/issues/new/choose),
+suggest something, or translate it. [`CONTRIBUTING.md`](CONTRIBUTING.md) shows
+where to start.
+
 ## Install
 
 ### Windows
@@ -277,7 +285,7 @@ a mounted phone filesystem are out of scope.
 
 ## Repository layout
 
-This repository holds both apps:
+This repository holds every app:
 
 - The desktop app is at the root (`Cargo.toml`, `src/`, `core/`, `relay/`,
   `data/`, `docs/`). Its CI is `.github/workflows/ci.yml`; releases are tagged
@@ -286,6 +294,10 @@ This repository holds both apps:
   `android/`). Its CI is `.github/workflows/android-ci.yml`; releases are tagged
   `android-v<versionName>`. It was imported with its full history from the
   former `desklink-mobile` repository.
+
+- The Windows app is in [`windows/`](windows/) (C#, WinUI 3) and the Mac app in
+  [`macos/`](macos/) (Swift). Both run on the shared Rust engine in `engine/`.
+- The website is in [`website/`](website/).
 
 A change to the wire protocol touches both trees, in one commit.
 

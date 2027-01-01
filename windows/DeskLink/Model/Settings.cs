@@ -69,6 +69,6 @@ public sealed record Checks(CheckRow[] Rows, string Report);
 public sealed record CheckRow(string Title, string Line, string Tech, string Tone);
 
 public sealed record AboutWords(
-    string Version, string By, string Copyright, string Website, string Issues, string Privacy, NewsWords News, Licence[] Notices, string Details);
+    string Version, string By, string Profile, string Copyright, string Website, string Repo, string Contribute, string Issues, string Privacy, NewsWords News, Licence[] Notices, string Details);
 public sealed record NewsWords(string Lead, string[] Lines);
 public sealed record Licence(string Name, string? Whose, [property: System.Text.Json.Serialization.JsonPropertyName("licence")] string Terms);
