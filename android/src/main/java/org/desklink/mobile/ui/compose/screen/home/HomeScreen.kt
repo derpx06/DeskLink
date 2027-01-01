@@ -275,7 +275,7 @@ private fun notReadyMessage(state: HomeState) = stringResource(
         state.updateNeeded -> R.string.home_update_deskLink
         else -> when (state.connection) {
             DeviceConnection.CONNECTING -> R.string.home_unavailable_connecting
-            DeviceConnection.UNAVAILABLE -> R.string.home_unavailable_unreachable
+            DeviceConnection.UNAVAILABLE -> state.away ?: R.string.home_unavailable_unreachable
             else -> R.string.home_unavailable_offline
         }
     },
@@ -483,7 +483,7 @@ private fun longestWordDp(labels: List<String>, style: TextStyle, maxFontScale: 
 @Composable
 private fun OfflineNotice(state: HomeState, actions: HomeActions) {
     val t = tokens
-    val body = stringResource(if (state.connection == DeviceConnection.UNAVAILABLE) R.string.home_unavailable_unreachable else R.string.home_offline_body, state.name)
+    val body = stringResource(if (state.connection == DeviceConnection.UNAVAILABLE) state.away ?: R.string.home_unavailable_unreachable else R.string.home_offline_body, state.name)
     val card = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
     Column(
         Modifier.fillMaxWidth().clip(card).background(t.surface).hairlineInset(card).padding(18.dp),

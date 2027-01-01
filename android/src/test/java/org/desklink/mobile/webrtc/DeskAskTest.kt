@@ -24,6 +24,13 @@ import org.robolectric.RobolectricTestRunner
 class DeskAskTest {
     private fun gate(now: Long = 0) = DeskAskGate(now)
 
+    /** The desk's NEGOTIATION_TIMEOUT and NEGOTIATION_TIMEOUT_AWAY. */
+    @Test
+    fun `a slow line away from home gets twice the time`() {
+        assertEquals(10_000L, WebRtcSessionCoordinator.featureReadyTimeoutMs(away = false))
+        assertEquals(20_000L, WebRtcSessionCoordinator.featureReadyTimeoutMs(away = true))
+    }
+
     @Test
     fun `a responder asks after the silence, never when ready or negotiating, never as the initiator`() {
         val s = DeskAskGate.SILENCE_MS
@@ -64,6 +71,28 @@ class DeskAskTest {
         assertTrue(g.tryAsk(true, false, false, 10_000 + DeskAskGate.SILENCE_MS))
         // Asked: the next waits the gap even though the desktop stays silent.
         assertFalse(g.tryAsk(true, false, false, 10_000 + DeskAskGate.SILENCE_MS + 29_999))
+    }
+
+    /** At home with the relay connected as well: the repair over the LAN link still works; over the relay alone it is not needed. */
+    @Test
+    fun `a relay link in reserve does not stop the ask over the LAN`() {
+        fun asks(lan: Boolean): Int {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val device = mockk<Device>(relaxed = true)
+            // A responder: its id sorts after the computer's.
+            every { device.deviceId } returns "-"
+            every { device.isPaired } returns true
+            every { device.hasLanLink } returns lan
+            every { device.relayLink } returns mockk(relaxed = true)
+            val coordinator = WebRtcSessionCoordinator(app, device, DeviceManager(), terminal = mockk<TerminalClient>(relaxed = true), onStateChanged = { _, _ -> })
+            val gate = mockk<DeskAskGate>(relaxed = true)
+            every { gate.tryAsk(any(), any(), any(), any()) } returns false
+            WebRtcSessionCoordinator::class.java.getDeclaredField("deskAsk").apply { isAccessible = true }.set(coordinator, gate)
+            coordinator.askDeskToOfferIfSilent()
+            return runCatching { verify(exactly = 1) { gate.tryAsk(any(), any(), any(), any()) } }.fold({ 1 }, { 0 })
+        }
+        assertEquals("beside a LAN link", 1, asks(lan = true))
+        assertEquals("the relay link alone", 0, asks(lan = false))
     }
 
     /** The early-return branch of scheduleRecovery's pending task: both flags used to stay set with no attempt. */

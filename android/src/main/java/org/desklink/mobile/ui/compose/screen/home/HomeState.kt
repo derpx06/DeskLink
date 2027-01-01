@@ -81,6 +81,8 @@ data class HomeState(
     val computers: List<ComputerRow>,
     /** The computer runs a different DeskLink major.minor: the not-connected line says to update. */
     val updateNeeded: Boolean = false,
+    /** Met only through the relay: why no connection comes of it, as a string resource. */
+    val away: Int? = null,
     val path: WebRtcConnectionPath? = null,
     val rttMs: Int? = null,
     val live: LiveSessions = LiveSessions(),

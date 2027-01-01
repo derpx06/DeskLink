@@ -71,6 +71,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <!-- UI v4: Home -->
     <string name="home_unavailable_connecting">Still connecting to %1$s</string>
     <string name="home_unavailable_unreachable">Can\'t set up the connection to %1$s yet. DeskLink keeps trying.</string>
+    <string name="home_away_blocked">Can\'t reach %1$s: one of the two networks blocks the connection. Try another network or the same Wi-Fi.</string>
+    <string name="home_away_used_up">Can\'t reach %1$s: today\'s share of away-from-home traffic is used up. Use the same Wi-Fi, or try tomorrow.</string>
     <string name="home_unavailable_offline">%1$s is offline</string>
     <string name="home_switch_computer">%1$s, %2$s. Switch computer</string>
     <string name="home_connected_wifi">Connected over Wi-Fi</string>

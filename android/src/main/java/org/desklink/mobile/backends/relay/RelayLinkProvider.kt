@@ -16,6 +16,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.desklink.mobile.BuildConfig
+import org.desklink.mobile.DeskLinkApplication
 import org.desklink.mobile.DeviceInfo
 import org.desklink.mobile.NetworkPacket
 import org.desklink.mobile.backends.BaseLinkProvider
@@ -29,7 +30,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 import java.security.cert.Certificate
-import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -80,7 +80,7 @@ object RelaySettings {
  * that comes online, and hand a verified [RelayLink] to the device layer. Also
  * fetches TURN credentials for WebRTC.
  *
- * Reconnects walk 1, 2, 5, 10, 30, 30 s and then stop in an explicit
+ * Reconnects walk 1, 2, 10, 60 s, 5 and 30 min ([LADDER_SECONDS], as the desk's) and then stop in an explicit
  * "unavailable" state; only [reset] (network, foreground, settings, pairing)
  * starts over. Nothing here loops on its own.
  *
@@ -96,7 +96,9 @@ class RelayLinkProvider(private val context: Context) : BaseLinkProvider() {
         var online = false
         var lastStart = 0L
         var link: RelayLink? = null
-        val turnWaiters = mutableListOf<ArrayBlockingQueue<List<IceServerSpec>>>()
+        val turn = TurnRequests()
+        /** The relay's last answer to a TURN request was "used up". */
+        var usedUp = false
     }
 
     private val lock = Any()
@@ -181,22 +183,26 @@ class RelayLinkProvider(private val context: Context) : BaseLinkProvider() {
 
     /**
      * ICE servers the relay grants for the WebRTC peer with [deviceId], or none
-     * within [TURN_TIMEOUT_MS]. Blocking; never call it from this provider's threads.
+     * within [TurnRequests.TIMEOUT_MS]. Blocking; never call it from this provider's threads.
      */
     internal fun iceServersFor(deviceId: String): List<IceServerSpec> {
         val waiter = synchronized(lock) {
             val ws = socket?.takeIf { status == Status.ONLINE } ?: return emptyList()
             val (fp, peer) = peers.entries.firstOrNull { it.value.deviceId == deviceId } ?: return emptyList()
-            ArrayBlockingQueue<List<IceServerSpec>>(1).also { waiter ->
-                peer.turnWaiters += waiter
-                ws.send(JSONObject().put("t", "turn").put("peer", fp).toString())
-            }
+            peer.turn.take(SystemClock.elapsedRealtime())?.let { return it }
+            peer.turn.await().also { askTurnLocked(ws, fp, peer) }
         }
-        return waiter.poll(TURN_TIMEOUT_MS, TimeUnit.MILLISECONDS) ?: run {
-            synchronized(lock) { peers.values.forEach { it.turnWaiters.remove(waiter) } }
+        return waiter.poll(TurnRequests.TIMEOUT_MS, TimeUnit.MILLISECONDS) ?: run {
+            synchronized(lock) { peers.values.forEach { it.turn.forget(waiter) } }
             emptyList()
         }
     }
+
+    private fun askTurnLocked(ws: WebSocket, fp: String, peer: Peer) {
+        if (peer.turn.ask(SystemClock.elapsedRealtime())) ws.send(JSONObject().put("t", "turn").put("peer", fp).toString())
+    }
+
+    private fun usedUp(deviceId: String): Boolean = synchronized(lock) { peers.values.any { it.deviceId == deviceId && it.usedUp } }
 
     /** Seals and sends one packet on [link]; false once the link is gone. */
     internal fun send(link: RelayLink, plaintext: ByteArray): Boolean = synchronized(lock) {
@@ -292,7 +298,8 @@ class RelayLinkProvider(private val context: Context) : BaseLinkProvider() {
                     setStatus(Status.UNAVAILABLE)
                 } else {
                     rung++
-                    setStatus(Status.CONNECTING)
+                    // A long wait is said as what it is, not as "connecting".
+                    setStatus(if (delay >= LONG_WAIT_SECONDS) Status.UNAVAILABLE else Status.CONNECTING)
                     retry = timers.schedule({ synchronized(lock) { retryLocked() } }, delay, TimeUnit.SECONDS)
                 }
             }
@@ -368,7 +375,7 @@ class RelayLinkProvider(private val context: Context) : BaseLinkProvider() {
                     peer.online = false
                     peer.session.reset()
                     detachLocked(peer)
-                    failTurnLocked(peer)
+                    peer.turn.reset()
                 }
             }
             "msg" -> {
@@ -398,12 +405,16 @@ class RelayLinkProvider(private val context: Context) : BaseLinkProvider() {
             }
             "turnCreds" -> peers[message.optString("peer")]?.let { peer ->
                 val servers = parseIceServers(message.optJSONArray("iceServers"))
-                peer.turnWaiters.forEach { it.offer(servers) }
-                peer.turnWaiters.clear()
+                peer.usedUp = false
+                peer.turn.answered(servers, SystemClock.elapsedRealtime())
             }
             "error" -> {
                 val code = message.optString("code")
-                if (code == "turn-denied" || code == "turn-quota") peers[message.optString("to")]?.let(::failTurnLocked)
+                if (code == "turn-denied" || code == "turn-quota") peers[message.optString("to")]?.let { peer ->
+                    Log.w(TAG, "The relay gave no TURN for ${peer.deviceId}: $code")
+                    peer.usedUp = code == "turn-quota"
+                    peer.turn.answered(emptyList(), SystemClock.elapsedRealtime())
+                }
             }
             // Unknown server frames are ignored, as unknown fields are.
         }
@@ -448,7 +459,14 @@ class RelayLinkProvider(private val context: Context) : BaseLinkProvider() {
         val link = RelayLink(context, this, fp, DeviceInfo.fromIdentityPacketAndCert(packet, peer.certificate))
         peer.link = link
         Log.i(TAG, "Relay link with ${peer.deviceId} established")
-        events.execute { if (!link.closed) onConnectionReceived(link) }
+        events.execute {
+            // Away from home a negotiation follows at once and needs TURN: ask before it does.
+            if (DeskLinkApplication.getInstance().getDevice(peer.deviceId)?.hasLanLink != true) synchronized(lock) {
+                val ws = socket
+                if (ws != null && peers[fp] === peer && !link.closed) askTurnLocked(ws, fp, peer)
+            }
+            if (!link.closed) onConnectionReceived(link)
+        }
     }
 
     private fun deliverLocked(peer: Peer, bytes: ByteArray) {
@@ -468,17 +486,12 @@ class RelayLinkProvider(private val context: Context) : BaseLinkProvider() {
         events.execute { onConnectionLost(link) }
     }
 
-    private fun failTurnLocked(peer: Peer) {
-        peer.turnWaiters.forEach { it.offer(emptyList()) }
-        peer.turnWaiters.clear()
-    }
-
     private fun dropAllLocked() {
         peers.values.forEach { peer ->
             peer.online = false
             peer.session.reset()
             detachLocked(peer)
-            failTurnLocked(peer)
+            peer.turn.reset()
         }
     }
 
@@ -503,7 +516,7 @@ class RelayLinkProvider(private val context: Context) : BaseLinkProvider() {
         peers.filterKeys { it !in fresh }.values.forEach { gone ->
             gone.session.reset()
             detachLocked(gone)
-            failTurnLocked(gone)
+            gone.turn.reset()
         }
         peers = fresh
     }
@@ -525,9 +538,17 @@ class RelayLinkProvider(private val context: Context) : BaseLinkProvider() {
         private const val PING_SECONDS = 20L
         private const val HANDSHAKE_SPACING_MS = 2_000L
         private const val HANDSHAKE_TIMEOUT_MS = 10_000L
-        private const val TURN_TIMEOUT_MS = 2_000L
         private const val STABLE_SECONDS = 60L
-        private val LADDER_SECONDS = longArrayOf(1, 2, 5, 10, 30, 30)
+        /** The desk's `LADDER`, value for value: a restarted relay is back within it, and a phone that is fine asks six times in half an hour. */
+        internal val LADDER_SECONDS = longArrayOf(1, 2, 10, 60, 300, 1800)
+        private const val LONG_WAIT_SECONDS = 60L
+
+        /** Why [device], met only through the relay, cannot be connected to, with what to do; null when the relay is not how it was met. */
+        fun unreachableWords(device: org.desklink.mobile.Device): Int? = when {
+            device.hasLanLink || device.relayLink == null -> null
+            instance?.usedUp(device.deviceId) == true -> org.desklink.mobile.R.string.home_away_used_up
+            else -> org.desklink.mobile.R.string.home_away_blocked
+        }
 
         /** The running provider, for TURN credentials and resets; null while the service is stopped. */
         @Volatile

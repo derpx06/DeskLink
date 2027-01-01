@@ -57,6 +57,20 @@ class SharedFixturesTest {
         assertEquals(f.getString("sealedSeq1"), RelayLinkCrypto.seal(keys.send, 1, f.getString("plaintext").toByteArray()))
     }
 
+    /** A later DeskLink beside this one: what it adds is skipped, the rest works. */
+    @Test
+    fun aLaterPeersAdditionsAreSkipped() {
+        val f = fixture("future_peer")
+        val packet = org.desklink.mobile.NetworkPacket.unserialize(f.getJSONObject("identity").toString())
+        org.junit.Assert.assertTrue(org.desklink.mobile.DeviceInfo.isValidIdentityPacket(packet))
+        val certificate = io.mockk.mockk<java.security.cert.Certificate>(relaxed = true)
+        val info = org.desklink.mobile.DeviceInfo.fromIdentityPacketAndCert(packet, certificate)
+        assertEquals("Later", info.name)
+        assertEquals(setOf(f.getString("knownCapability")), info.incomingCapabilities!!.filter { WebRtcFeatureProfile.allows(it) }.toSet())
+        val signal = org.desklink.mobile.webrtc.WebRtcSignalingMessage.fromJson(f.getJSONObject("signal").toString())
+        assertEquals(f.getString("signalCanonical"), String(signal.canonicalBytes()))
+    }
+
     @Test
     fun caseClashWinners() {
         val f = fixture("case_clash")
