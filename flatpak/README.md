@@ -60,7 +60,7 @@ The Flatpak is **not planned for Flathub**: shared terminals need
 `--talk-name=org.freedesktop.Flatpak`, which Flathub rejects (SECURITY.md). If
 that changes, a submission needs:
 
-1. A signed tag: `git tag -s v0.4.0 && git push origin v0.4.0`.
+1. A signed tag: `git tag -s v0.4.1 && git push origin v0.4.1`.
 2. `"commit": "<full sha of the tag>"` next to `"tag"` in the manifest
    (`flatpak/check-manifest.py --release` checks it).
 3. The relay address: the manifest sets none and the source falls back to an

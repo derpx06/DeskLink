@@ -4,7 +4,7 @@ set -u
 script=$(cd "$(dirname "$0")" && pwd)/install.sh
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 mkdir "$t/assets"
-for f in ubuntu-amd64.deb debian-amd64.deb fedora-x86_64.rpm tumbleweed-x86_64.rpm arch-x86_64.pkg.tar.zst 0.4.0-x86_64.flatpak; do echo "$f" >"$t/assets/desklink-$f"; done
+for f in ubuntu-amd64.deb debian-amd64.deb fedora-x86_64.rpm tumbleweed-x86_64.rpm arch-x86_64.pkg.tar.zst 0.4.1-x86_64.flatpak; do echo "$f" >"$t/assets/desklink-$f"; done
 (cd "$t/assets" && sha256sum desklink-* >SHA256SUMS)
 bad=0
 

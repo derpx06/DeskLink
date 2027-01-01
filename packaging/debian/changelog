@@ -1,3 +1,10 @@
+desklink (0.4.1) unstable; urgency=medium
+
+  * A beta: smoother screen sharing, a new icon and a round of fixes (see the
+    AppStream release notes).
+
+ -- derpx06 <manaskhairnar1511@gmail.com>  Sat, 02 Jan 2027 10:00:00 +0530
+
 desklink (0.4.0) unstable; urgency=medium
 
   * A beta: safer pairing, laptop to laptop with Windows, and a polish of every

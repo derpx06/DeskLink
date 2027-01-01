@@ -60,6 +60,18 @@
   </branding>
 
   <releases>
+    <release version="0.4.1" type="development" date="2027-01-02">
+      <description translate="no">
+        <p>A beta: smoother screen sharing, calmer pages, a new icon and a round of fixes.</p>
+        <ul>
+          <li>Screen sharing is steadier on weak Wi-Fi, and a short drop no longer ends it</li>
+          <li>Search, All tools and pairing fit small windows and large text</li>
+          <li>Files carry on after a bad moment</li>
+          <li>A computer that is only switched off is not said to need an update</li>
+          <li>About is easy to find, with links to star DeskLink or help build it</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.4.0" type="development" date="2026-12-31">
       <description translate="no">
         <p>A beta: DeskLink for Windows, safer pairing, and a polish of every page. Update DeskLink on both devices.</p>

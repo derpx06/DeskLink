@@ -2,7 +2,7 @@
 
 pkgname=desklink-bin
 _pkgname=desklink
-pkgver=0.4.0
+pkgver=0.4.1
 pkgrel=1
 pkgdesc='Use your Android phone and Linux desktop together (prebuilt)'
 arch=('x86_64')

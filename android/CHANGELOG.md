@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.1 (beta)
+
+Smoother screen sharing, a new icon and a round of fixes. Works with 0.4.0 on the computer.
+
+- A new app icon, in DeskLink's own colours.
+- Steadier sharing on weak Wi-Fi, and a short Wi-Fi drop no longer ends a share, also with this device's sound on.
+- The keyboard opens when needed: only for a tap in a text field on the computer.
+- Pairing shows the code on a phone on its side and in a split screen.
+- Search always shows its best match first.
+- Files carry on after a bad moment: a step that did not get through is tried again.
+- The find bar in a note leaves room for the words on a narrow phone.
+- About is easy to find, with links to star DeskLink or help build it.
+
 ## 0.4.0 (beta)
 
 Safer pairing, home-screen widgets in the app's own look, and a round of polish. Update DeskLink on the computer too: pairing by

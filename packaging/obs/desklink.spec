@@ -11,7 +11,7 @@
 %global debug_package %{nil}
 
 Name:           desklink
-Version:        0.4.0
+Version:        0.4.1
 Release:        0%{?dist}
 Summary:        Use an Android phone and a Linux desktop together
 License:        GPL-3.0-or-later
