@@ -103,7 +103,7 @@ pub(super) fn spawn_event_worker(
         // Data-channel liveness clocks; see `PEER_DEAD_AFTER`. They only count
         // once the handover is feature-ready, so slow ICE is not mistaken for
         // a dead peer — the ICE state machine owns that phase.
-        let away = binding.link.local_ip().is_none();
+        let away = binding.link.is_relay();
         let mut last_inbound = std::time::Instant::now();
         let mut last_probe = std::time::Instant::now();
         let mut was_ready = false;

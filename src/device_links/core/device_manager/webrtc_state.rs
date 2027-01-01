@@ -275,7 +275,7 @@ impl DeviceManager {
                 let away = session
                     .active_link
                     .as_ref()
-                    .is_some_and(|link| link.local_ip().is_none());
+                    .is_some_and(|link| link.is_relay());
                 handover.started_at.elapsed()
                     < crate::device_links::webrtc::coordinator::negotiation_timeout(away)
             }

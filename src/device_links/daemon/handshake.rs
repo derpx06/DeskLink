@@ -797,7 +797,7 @@ fn schedule_webrtc_bootstrap(
         .lock()
         .map(|config| config.local_device_info().id < binding.device_id)
         .unwrap_or(true);
-    let delays: &'static [u64] = if desktop_initiates && binding.link.local_ip().is_none() {
+    let delays: &'static [u64] = if desktop_initiates && binding.link.is_relay() {
         // A relay link has no TLS readers to wait for.
         &[0, 1_000, 2_000, 4_000]
     } else if desktop_initiates {
