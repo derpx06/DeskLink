@@ -123,7 +123,12 @@ fn a_bucket_item_removed_while_it_moves_is_cancelled_as_removed() {
 #[test]
 fn a_cancel_while_detached_is_remembered_for_the_re_offer() {
     let rig = Rig::new("cancel-away");
-    let source = rig.source("f.bin", &payload(6 * BLOCK_BYTES as usize, 24));
+    // As above: it cannot end before the cancel.
+    let source = rig.source("f.bin", &payload(12 * BLOCK_BYTES as usize, 24));
+    *rig.ba.control_hook.lock().unwrap() = Some(Box::new(|control| match control.action {
+        FileAction::BlockAck => Fate::Drop,
+        _ => Fate::Deliver,
+    }));
     let id = rig.a().start_send(&source).unwrap();
     eventually("some blocks", || {
         (!rig.ba.sent(FileAction::BlockAck).is_empty()).then_some(())
