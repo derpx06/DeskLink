@@ -38,6 +38,8 @@ WizardSmallImageFile=
 SetupIconFile=DeskLink\Assets\DeskLink.ico
 UninstallDisplayIcon={app}\DeskLink.exe
 UninstallDisplayName=DeskLink
+; Tells Windows that icons changed: after an update the taskbar kept the old one.
+ChangesAssociations=yes
 ; Not Windows' own way of closing programs: it gives up at once on one that is just ending, and the update with it. See
 ; PrepareToInstall and MakeRoom. The terminals' helper is left alone: shared terminals go on through an update.
 CloseApplications=no
