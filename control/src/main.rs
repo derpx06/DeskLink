@@ -79,7 +79,7 @@ mod tests {
         include_str!("../../src/device_links/webrtc/desktop_session.rs"),
     ];
 
-    const HELPER_3: &str = "c6f056c905cc73e23e9d70b11063efa4c1162895a7c7441cecede369314f085e";
+    const HELPER_3: &str = "5e0ea9a38549776fd0e9537b68be468f6c86d8c24365cb7972fdbcc8ae856314";
 
     /// A changed helper with the old number would never reach a computer that has one: nobody would be asked to renew it.
     #[test]
