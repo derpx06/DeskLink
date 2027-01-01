@@ -45,7 +45,7 @@
                     <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:Failure">
-                            <Border Style="{StaticResource DlCard}" Background="{ThemeResource DlBadSoftBrush}" Padding="20,14">
+                            <Border Style="{StaticResource DlCard}" Background="{ThemeResource DlBadSoftBrush}" Padding="16,14">
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
                                     <FontIcon Glyph="&#xE783;" FontSize="20" Foreground="{ThemeResource DlBadBrush}" />
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">

@@ -10,6 +10,9 @@ namespace DeskLink.Views;
 
 public sealed partial class FirewallCard : UserControl
 {
+    /// <summary>The need whose button has Windows ask; the other one opens Windows' own page.</summary>
+    const string Asks = "firewall";
+
     Need? need;
 
     public FirewallCard()
@@ -24,7 +27,7 @@ public sealed partial class FirewallCard : UserControl
 
     void Draw()
     {
-        need = Desk.State.Needs.FirstOrDefault(one => one.Id == "firewall");
+        need = Desk.State.Needs.FirstOrDefault(one => one.Id is Asks or "firewall-blocks-all");
         Visibility = Show.If(need is not null && !(WhenAway && Desk.Current is { FeatureTransportReady: true }));
         if (need is null) { Let.IsEnabled = true; return; }
         (Title.Text, Words.Text, Let.Content) = (need.Title, need.Detail, need.Button);
@@ -34,7 +37,7 @@ public sealed partial class FirewallCard : UserControl
     void LetIn(object sender, RoutedEventArgs e)
     {
         Let.IsEnabled = false;
-        Explain.Fix(need!, null);
+        if (!Explain.Fix(need!, null) || need?.Id != Asks) Let.IsEnabled = true;
     }
 
     void Answered(string what, JsonNode? with)

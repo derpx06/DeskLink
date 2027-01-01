@@ -11,13 +11,13 @@
             <StackPanel x:Name="Body" MaxWidth="1160" Padding="44,28,44,40" Spacing="16">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock x:Name="Heading" Text="Terminals" Style="{StaticResource DlPageTitle}" />
-                    <SplitButton x:Name="New" Grid.Column="1" Height="40" VerticalAlignment="Center" Click="Start" AutomationProperties.Name="New terminal"
+                    <SplitButton x:Name="New" Grid.Column="1" Height="36" VerticalAlignment="Center" Click="Start" AutomationProperties.Name="New terminal"
                                  ToolTipService.ToolTip="Start a shared terminal here">
                         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock Text="New terminal" FontWeight="SemiBold" /></StackPanel>
                         <SplitButton.Flyout><MenuFlyout x:Name="Folders" Placement="BottomEdgeAlignedRight" /></SplitButton.Flyout>
                     </SplitButton>
                 </Grid>
-                <Border x:Name="Refused" Style="{StaticResource DlCard}" Background="{ThemeResource DlWarnSoftBrush}" Padding="16,12" Visibility="Collapsed">
+                <Border x:Name="Refused" Style="{StaticResource DlCard}" Background="{ThemeResource DlWarnSoftBrush}" Padding="16,14" Visibility="Collapsed">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
                         <FontIcon Glyph="&#xE72E;" FontSize="18" Foreground="{ThemeResource DlWarnBrush}" />
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -27,7 +27,7 @@
                         <Button x:Name="Allow" Grid.Column="2" Content="Allow" Style="{StaticResource AccentButtonStyle}" Click="AllowIt" />
                     </Grid>
                 </Border>
-                <AutoSuggestBox x:Name="Search" PlaceholderText="Find a terminal" QueryIcon="Find" Width="320" HorizontalAlignment="Left" TextChanged="Sought" Visibility="Collapsed" />
+                <AutoSuggestBox x:Name="Search" PlaceholderText="Find a terminal" QueryIcon="Find" Width="280" HorizontalAlignment="Right" TextChanged="Sought" Visibility="Collapsed" AutomationProperties.Name="Find a terminal" />
                 <Grid x:Name="Cards" ColumnSpacing="16" RowSpacing="16" />
                 <views:Nothing x:Name="Empty" Glyph="&#xE756;" Visibility="Collapsed" />
                 <TextBlock x:Name="Note" Style="{StaticResource DlSmall}" />

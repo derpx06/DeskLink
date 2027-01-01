@@ -22,7 +22,7 @@
         </VisualStateManager.VisualStateGroups>
         <ScrollViewer>
             <Grid>
-            <StackPanel x:Name="Body" MaxWidth="1160" Padding="44,28,44,40" Spacing="12">
+            <StackPanel x:Name="Body" MaxWidth="1160" Padding="44,28,44,40" Spacing="16">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock x:Name="Heading" Text="Notifications" Style="{StaticResource DlPageTitle}" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -53,7 +53,7 @@
                                 <Border Height="12" Visibility="{x:Bind theme:Show.If(Value.Apart), Mode=OneWay}" />
                                 <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Margin="4,12,0,6" Visibility="{x:Bind theme:Show.IfAny(Value.Lead, Value), Mode=OneWay}">
                                     <TextBlock Text="{x:Bind Value.Lead, Mode=OneWay}" Style="{StaticResource DlStrong}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
-                                    <Border Grid.Column="1" CornerRadius="9" Padding="7,1" Background="{ThemeResource DlRaisedBrush}" VerticalAlignment="Center">
+                                    <Border Grid.Column="1" CornerRadius="8" Padding="7,1" Background="{ThemeResource DlRaisedBrush}" VerticalAlignment="Center">
                                         <TextBlock Text="{x:Bind Value.Count, Mode=OneWay}" Style="{StaticResource DlSmall}" />
                                     </Border>
                                     <HyperlinkButton Grid.Column="3" Content="Clear" Tag="{x:Bind Value.Lead, Mode=OneWay}" Click="ClearApp" AutomationProperties.Name="{x:Bind theme:Show.Of('Clear', Value.Lead), Mode=OneWay}" Style="{StaticResource DlLink}" />

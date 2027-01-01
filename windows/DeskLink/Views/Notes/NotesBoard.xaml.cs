@@ -32,17 +32,43 @@ public sealed partial class NotesBoard : UserControl
 
     public event Action<string>? Opened;
 
-    /// <summary>Reads the notes again when they are not as they were.</summary>
-    public void Look(bool always = false)
+    bool reading, again;
+
+    /// <summary>
+    /// Reads the notes again when they are not as they were, away from this thread: there can be thousands. What is asked for
+    /// meanwhile, a letter more in the search, is read once after it, and only the last answer is drawn.
+    /// </summary>
+    public async void Look(bool always = false)
     {
         if (Desk.Pretending || (!always && mark == Desk.State.NotesMark)) return;
         mark = Desk.State.NotesMark;
-        Draw(Desk.Ask<NoteList>("notes", new JsonObject { ["view"] = view, ["query"] = Search.Text, ["tag"] = tag, ["tasks"] = tasks })!);
+        again = true;
+        if (reading) return;
+        reading = true;
+        try
+        {
+            while (again)
+            {
+                again = false;
+                var asked = new JsonObject { ["view"] = view, ["query"] = Search.Text, ["tag"] = tag, ["tasks"] = tasks };
+                var now = await Task.Run(() => Desk.Ask<NoteList>("notes", asked));
+                if (!again) Draw(now!);
+            }
+        }
+        catch (EngineException e)
+        {
+            if (list is not null) { App.Main.Say(e.Message, InfoBarSeverity.Error); return; }
+            foreach (var part in Whole.Children) part.Visibility = Show.If(part == Empty);
+            Whole.Opacity = 1;
+            Empty.Say("The notes could not be read", e.Message, "Try again", () => Look(true));
+        }
+        finally { reading = false; }
     }
 
     void Draw(NoteList now)
     {
         list = now;
+        Whole.Opacity = 1;
         (view, tag) = (now.View, now.Tag);
         var isNew = !now.Any && Search.Text.Length == 0;
         cards.Follow(now.Cards, card => card.Id, (key, card) => new(key, card));
@@ -81,6 +107,7 @@ public sealed partial class NotesBoard : UserControl
         Empty.Visibility = Show.If(none);
         if (isNew)
             Empty.Say("A blank page", "Notes you write here appear on your other devices, and the other way round.", "New note", () => { if (NoteDoing.New() is { } id) Opened?.Invoke(id); });
+        else if (Search.Text.Length > 0) Empty.Say(now.None.Title, now.None.Words, "Clear search", () => { Search.Text = ""; Search.Focus(FocusState.Programmatic); });
         else Empty.Say(now.None.Title, now.None.Words);
     }
 
@@ -149,7 +176,7 @@ public sealed partial class NotesBoard : UserControl
         Look(true);
     }
 
-    void FitSearch(object sender, SizeChangedEventArgs e) => Search.Width = Math.Clamp(e.NewSize.Width - Choices.ActualWidth - 8, 100, 240);
+    void FitSearch(object sender, SizeChangedEventArgs e) => Search.Width = Math.Clamp(e.NewSize.Width - Choices.ActualWidth - 8, 100, 280);
     void Searched(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Look(true);
 
     void PickDone(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)

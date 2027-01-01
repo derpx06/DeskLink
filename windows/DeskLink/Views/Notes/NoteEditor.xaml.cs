@@ -448,6 +448,13 @@ public sealed partial class NoteEditor : UserControl
         return [.. items.OfType<StorageFile>().Select(file => file.Path)];
     }
 
+    /// <summary>A virus scanner may hold it for a moment: it is left in the temporary folder then, and the rest goes on.</summary>
+    static void Forget(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write($"A temporary file stays: {e.Message}"); }
+    }
+
     /// <summary>Puts files with the note they were chosen for, which may be closed by now.</summary>
     async Task Attach(string id, List<string> paths, bool temporary = false)
     {
@@ -467,8 +474,8 @@ public sealed partial class NoteEditor : UserControl
             catch (EngineException problem) { App.Main.Say($"{Path.GetFileName(path)}: {problem.Message}"); }
             finally
             {
-                if (ready != path) File.Delete(ready);
-                if (temporary) File.Delete(path);
+                if (ready != path) Forget(ready);
+                if (temporary) Forget(path);
             }
         }
         // Another note may be open by now; the files are with the first one, which shows them at its end.

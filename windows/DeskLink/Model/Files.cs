@@ -117,13 +117,23 @@ static class Files
         catch (Win32Exception e) { App.Main.Say($"Windows could not open {Path.GetFileName(path)}: {e.Message}"); }
     }
 
-    public static void ShowInFolder(string path) => Process.Start("explorer.exe", $"/select,\"{path}\"").Dispose();
+    public static void ShowInFolder(string path)
+    {
+        if (Path.Exists(path)) Process.Start("explorer.exe", $"/select,\"{path}\"").Dispose();
+        else App.Main.Say($"{Path.GetFileName(path)} was moved or deleted.");
+    }
 
     /// <summary>The folder received files are saved in.</summary>
     public static void OpenReceived()
     {
         if ((string?)Desk.Call("downloads") is not { } folder) return;
-        Directory.CreateDirectory(folder);
+        try { Directory.CreateDirectory(folder); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"The folder for received files could not be made: {e.Message}");
+            App.Main.Say($"Windows did not let DeskLink make the folder {folder}. If Windows Security protects it, allow DeskLink there under Ransomware protection.");
+            return;
+        }
         Open(folder);
     }
 

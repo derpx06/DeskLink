@@ -6,7 +6,7 @@
     <Grid x:Name="Stage" Margin="12,0,12,12" CornerRadius="16" Background="{ThemeResource DlLayerBrush}" BorderBrush="{ThemeResource DlCardLineBrush}" BorderThickness="1">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup>
-                <VisualState><VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="960" /></VisualState.StateTriggers></VisualState>
+                <VisualState><VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="1000" /></VisualState.StateTriggers></VisualState>
                 <VisualState>
                     <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0" /></VisualState.StateTriggers>
                     <VisualState.Setters>

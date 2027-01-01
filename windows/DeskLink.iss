@@ -435,8 +435,11 @@ var
   Helper: String;
   Ended: Integer;
 begin
+  if not RegKeyExists(HKLM64, 'SOFTWARE\DeskLink\Control') then Exit;
   Helper := ExpandConstant('{app}\desklink-control.exe');
-  if not RegKeyExists(HKLM64, 'SOFTWARE\DeskLink\Control') or not FileExists(Helper) then Exit;
+  { A virus scanner may have taken ours: the one that is on can take itself away too. }
+  if not FileExists(Helper) then Helper := ExpandConstant('{commonpf64}\DeskLink Control\desklink-control.exe');
+  { Without either, Exec fails and the person is told. }
   if not Exec(Helper, 'off', '', SW_HIDE, ewWaitUntilTerminated, Ended) or (Ended <> 0) then
     SuppressibleMsgBox('The helper for full control could not be removed.' + #13#10#13#10 + 'It is still on. Install DeskLink again, turn full control off in the device''s settings, then remove DeskLink.',
       mbInformation, MB_OK, IDOK);

@@ -29,8 +29,10 @@ public sealed partial class ReminderDialog : ContentDialog
         Long.SelectedItem = lengths.FirstOrDefault(length => length.Minutes == (now.Minutes ?? 0)) ?? lengths[0];
         (About.Text, Place.Text) = (now.Text, now.Place);
         Kind.SelectedItem = Kind.Items[now.Kind == "meeting" ? 1 : 0];
-        Day.MinDate = DateTimeOffset.Now.Date;
-        Put(DateTimeOffset.FromUnixTimeSeconds(now.At).LocalDateTime);
+        var start = DateTimeOffset.FromUnixTimeSeconds(now.At).LocalDateTime;
+        // A repeating one may have started before today: its first day stays, or saving would move it.
+        Day.MinDate = form.IsSet && start < DateTime.Today ? start.Date : DateTime.Today;
+        Put(start);
         var today = DateTime.Now;
         Offer("In an hour", today.AddHours(1));
         if (today.Hour < 17) Offer("This evening", today.Date.AddHours(18));

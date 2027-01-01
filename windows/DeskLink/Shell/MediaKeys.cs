@@ -1,5 +1,7 @@
+using System.Text.Json.Nodes;
 using DeskLink.Engine;
 using DeskLink.Model;
+using Microsoft.UI.Xaml.Controls;
 using Windows.Media;
 using Windows.Storage;
 using Windows.Storage.Streams;
@@ -22,10 +24,12 @@ static class MediaKeys
         // Windows without its media parts (an "N" edition): the app has its own controls.
         catch (Exception reason) { Log.Write($"No media controls: {reason.Message}"); return; }
         controls.IsEnabled = false;
-        controls.ButtonPressed += (_, pressed) => Press(pressed.Button);
+        // Windows tells of both on a thread of its own.
+        controls.ButtonPressed += (_, pressed) => { var button = pressed.Button; window.DispatcherQueue.TryEnqueue(() => Press(button)); };
         controls.PlaybackPositionChangeRequested += (_, asked) =>
         {
-            if (shown is var (device, media)) Desk.Send("SendMprisSetPosition", device, media.Player, (long)asked.RequestedPlaybackPosition.TotalMilliseconds);
+            var place = (long)asked.RequestedPlaybackPosition.TotalMilliseconds;
+            window.DispatcherQueue.TryEnqueue(() => Send("SendMprisSetPosition", place));
         };
         Desk.Changed += Draw;
         Draw();
@@ -94,6 +98,13 @@ static class MediaKeys
             SystemMediaTransportControlsButton.Stop => "Stop",
             _ => null,
         };
-        if (action is not null && shown is var (device, media)) Desk.Send("SendMprisAction", device, media.Player, action);
+        if (action is not null) Send("SendMprisAction", action);
+    }
+
+    static void Send(string what, JsonNode with)
+    {
+        if (shown is not var (device, media)) return;
+        try { Desk.Send(what, device, media.Player, with); }
+        catch (EngineException e) { App.Main.Say(e.Message, InfoBarSeverity.Error); }
     }
 }

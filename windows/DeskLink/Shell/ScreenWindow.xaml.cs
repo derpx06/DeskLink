@@ -26,13 +26,15 @@ public sealed partial class ScreenWindow : Window
     static readonly TimeSpan Hold = TimeSpan.FromMilliseconds(500);
 
     readonly string device;
-    readonly DispatcherTimer look = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    static readonly TimeSpan Often = TimeSpan.FromMilliseconds(200), Rarely = TimeSpan.FromSeconds(1);
+    readonly DispatcherTimer look = new() { Interval = Often };
     (int Wide, int High)? screen;
     bool? wasWide;
     bool shaped, showing, computer;
     JsonNode? action;
     // The press under way.
     Point? from;
+    string? last;
     long since;
     bool swiping;
     bool composing;
@@ -41,6 +43,7 @@ public sealed partial class ScreenWindow : Window
     public static ScreenWindow Open(string device)
     {
         if (!open.TryGetValue(device, out var window)) window = open[device] = new(device);
+        if (window.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } small) small.Restore();
         window.Activate();
         return window;
     }
@@ -60,7 +63,14 @@ public sealed partial class ScreenWindow : Window
         Fit(lies ? 16 : 9, lies ? 10 : 20);
         Desk.Changed += Known;
         Desk.Happened += Heard;
-        look.Tick += (_, _) => Look();
+        look.Tick += (_, _) =>
+        {
+            Look();
+            Fade();
+            // Nobody sees a minimised one: only its sessions are kept.
+            var every = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } ? Rarely : Often;
+            if (look.Interval != every) look.Interval = every;
+        };
         Root.PreviewKeyDown += WindowKey;
         // Clicked back into, it types at once.
         Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) Keys.Focus(FocusState.Programmatic); };
@@ -204,15 +214,19 @@ public sealed partial class ScreenWindow : Window
 
     void Move(object sender, PointerRoutedEventArgs e)
     {
-        if (from is not { } start) return;
         var now = e.GetCurrentPoint(Touch).Position;
+        if (now.Y < 80) Light();
+        if (from is not { } start) return;
         if (!swiping)
         {
             if (Math.Sqrt(Math.Pow(now.X - start.X, 2) + Math.Pow(now.Y - start.Y, 2)) < Slop || At(start) is not { } began) return;
             swiping = true;
             Point(began, "singlehold");
         }
-        Point(At(now));
+        // A quick mouse tells of many moves within one pixel of the phone.
+        if (At(now) is not { } where || where.ToJsonString() is var at && at == last) return;
+        last = where.ToJsonString();
+        Point(where);
     }
 
     void Release(object sender, PointerRoutedEventArgs e)
@@ -232,7 +246,7 @@ public sealed partial class ScreenWindow : Window
     void LetGo()
     {
         if (swiping) Point([], "singlerelease");
-        (from, swiping) = (null, false);
+        (from, swiping, last) = (null, false, null);
     }
 
     void Wheel(object sender, PointerRoutedEventArgs e)
@@ -344,7 +358,28 @@ public sealed partial class ScreenWindow : Window
         var full = AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
         AppWindow.SetPresenter(full ? AppWindowPresenterKind.Overlapped : AppWindowPresenterKind.FullScreen);
         Head.Visibility = Show.If(full);
+        Smaller.Visibility = Show.Unless(full);
+        Light();
         Stage.Margin = full ? new(8, 0, 8, 8) : new(0);
         Keys.Focus(FocusState.Programmatic);
+    }
+
+    // The button out of full screen: a finger has no Escape.
+
+    long lit;
+
+    void Light()
+    {
+        lit = Stopwatch.GetTimestamp();
+        Smaller.Opacity = 1;
+    }
+
+    void Reached(object sender, RoutedEventArgs e) => Light();
+
+    /// <summary>After a moment it hardly hides the picture, and still shows where it is.</summary>
+    void Fade()
+    {
+        if (Smaller.IsPointerOver || Smaller.FocusState != FocusState.Unfocused) Light();
+        else if (Stopwatch.GetElapsedTime(lit) > TimeSpan.FromSeconds(3)) Smaller.Opacity = .35;
     }
 }

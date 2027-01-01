@@ -5,7 +5,7 @@
              xmlns:theme="using:DeskLink.Theme"
              xmlns:views="using:DeskLink.Views"
              xmlns:notes="using:DeskLink.Views.Notes">
-    <StackPanel Spacing="14">
+    <StackPanel x:Name="Whole" Spacing="16" Opacity="0">
         <Grid x:Name="Head" ColumnDefinitions="Auto,*" ColumnSpacing="8" SizeChanged="FitSearch">
             <StackPanel x:Name="Choices" Orientation="Horizontal" Spacing="8">
             <DropDownButton x:Name="Which" AutomationProperties.Name="Which notes"><DropDownButton.Flyout><MenuFlyout x:Name="Views" /></DropDownButton.Flyout></DropDownButton>
@@ -14,7 +14,7 @@
                 <DropDownButton.Flyout><MenuFlyout x:Name="Books" /></DropDownButton.Flyout>
             </DropDownButton>
             </StackPanel>
-            <AutoSuggestBox x:Name="Search" Grid.Column="1" PlaceholderText="Search notes" QueryIcon="Find" Width="240" HorizontalAlignment="Right" TextChanged="Searched" />
+            <AutoSuggestBox x:Name="Search" Grid.Column="1" PlaceholderText="Search notes" QueryIcon="Find" Width="280" HorizontalAlignment="Right" TextChanged="Searched" AutomationProperties.Name="Search notes" />
         </Grid>
         <ScrollViewer x:Name="TagRow" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
             <ItemsRepeater TabFocusNavigation="Local" x:Name="Tags">

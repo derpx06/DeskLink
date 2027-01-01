@@ -22,6 +22,6 @@ static class Explain
         if (await Dialogs.Show(dialog) == ContentDialogResult.Primary) Fix(need, device);
     }
 
-    /// <summary>Presses a need's button.</summary>
-    public static void Fix(Need need, string? device) => After.Do("fix", new JsonArray(device, need.Id));
+    /// <summary>Presses a need's button. False: that could not be done, which has been said.</summary>
+    public static bool Fix(Need need, string? device) => After.Do("fix", new JsonArray(device, need.Id));
 }

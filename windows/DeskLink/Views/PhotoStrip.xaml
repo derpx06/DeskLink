@@ -16,7 +16,7 @@
                     <ItemsRepeater.Layout><StackLayout Orientation="Horizontal" Spacing="12" /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:HistoryFile">
-                            <Button Width="168" Height="126" Padding="0" CornerRadius="14" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Tag="{x:Bind}"
+                            <Button Width="168" Height="126" Padding="0" CornerRadius="16" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Tag="{x:Bind}"
                                     Click="Open" ContextRequested="Menu" CanDrag="True" DragStarting="TakeAlong"
                                     AutomationProperties.Name="{x:Bind Spoken}" ToolTipService.ToolTip="{x:Bind Name}">
                                 <Grid>

@@ -37,7 +37,30 @@ static class Desk
         chosen = id;
         try { File.WriteAllText(Last, id); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write($"The chosen device was not written down: {e.Message}"); }
-        Changed?.Invoke();
+        Tell();
+    }
+
+    static readonly HashSet<Action> failing = [];
+
+    /// <summary>One listener that fails keeps no other from the news. It is said once, not at every state, until it works again.</summary>
+    static void Tell()
+    {
+        foreach (var one in Changed?.GetInvocationList() ?? [])
+        {
+            var listener = (Action)one;
+            try { listener(); failing.Remove(listener); }
+            catch (Exception e) when (!failing.Add(listener)) { Log.Write($"Again: {e.Message}"); }
+            catch (Exception e) { App.Failed(e); }
+        }
+    }
+
+    static void Tell(string what, JsonNode? value)
+    {
+        foreach (var one in Happened?.GetInvocationList() ?? [])
+        {
+            try { ((Action<string, JsonNode?>)one)(what, value); }
+            catch (Exception e) { App.Failed(e); }
+        }
     }
 
     /// <summary>Where the last chosen device is kept, as on Linux.</summary>
@@ -69,7 +92,7 @@ static class Desk
         catch (Exception e) when (e is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or InvalidOperationException)
         {
             Log.Write($"The engine could not be loaded: {e.Message}");
-            Happened?.Invoke("error", new JsonObject { ["words"] = "Some of DeskLink's files are missing or damaged. Install DeskLink again to mend it.", ["lasting"] = true });
+            Tell("error", new JsonObject { ["words"] = "Some of DeskLink's files are missing or damaged. Install DeskLink again to mend it.", ["lasting"] = true });
         }
     }
 
@@ -86,6 +109,12 @@ static class Desk
     public static void Seen(bool visible)
     {
         if (running) Call("visible", visible);
+    }
+
+    /// <summary>The open window was minimised, or is back. The engine looks less often meanwhile, as when it is closed.</summary>
+    public static void Watched(bool watched)
+    {
+        if (running) Call("watched", watched);
     }
 
     /// <summary>For tests: from now on only this is shown, not what the engine says.</summary>
@@ -108,13 +137,13 @@ static class Desk
             try { State = JsonSerializer.Deserialize(bytes[9..^1], Wire.Default.State) ?? State.Empty; }
             catch (JsonException e) { Log.Write($"The state could not be read: {e.Message}"); return; }
             Settle();
-            Changed?.Invoke();
+            Tell();
         }
         else if (JsonNode.Parse(bytes) is JsonObject message)
         {
             foreach (var (what, value) in message)
             {
-                Happened?.Invoke(what, value);
+                Tell(what, value);
             }
         }
     }

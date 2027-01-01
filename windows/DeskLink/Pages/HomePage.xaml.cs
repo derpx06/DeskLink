@@ -87,15 +87,19 @@ public sealed partial class HomePage : Page
 
     void EndSession(object sender, RoutedEventArgs e) => Desk.Send("EndPhoneSessions", device!.Id);
 
-    void DrawNotes()
+    async void DrawNotes()
     {
         NoteDoing.Follow();
         if (Desk.Pretending || notesMark == Desk.State.NotesMark) return;
-        notesMark = Desk.State.NotesMark;
-        var latest = Desk.Ask<NoteList>("notes", new JsonObject { ["view"] = "all" })!.Cards.Take(3).ToList();
+        var mark = notesMark = Desk.State.NotesMark;
+        NoteCard[] latest;
+        try { latest = (await Task.Run(() => Desk.Ask<NoteList>("notes", new JsonObject { ["view"] = "all", ["limit"] = 3 })))!.Cards; }
+        catch (EngineException e) { App.Main.Say(e.Message, InfoBarSeverity.Error); return; }
+        // They have changed meanwhile: the newer ones are on their way.
+        if (mark != notesMark) return;
         LatestNotes.ItemsSource = latest;
-        NoNotes.Visibility = Show.If(latest.Count == 0);
-        AllNotes.Visibility = Show.If(latest.Count > 0);
+        NoNotes.Visibility = Show.If(latest.Length == 0);
+        AllNotes.Visibility = Show.If(latest.Length > 0);
     }
 
     void DrawBattery(Device now)
