@@ -323,7 +323,7 @@ public class LanLinkProvider extends BaseLinkProvider {
                     }
                     Log.i("DeskLink/LanLinkProvider", "QR dial reached " + address.getHostAddress());
                     configureSocket(socket);
-                    NetworkPacket myIdentity = DeviceHelper.getDeviceInfo(context).toIdentityPacket();
+                    NetworkPacket myIdentity = linkIdentity();
                     myIdentity.set("targetDeviceId", desktopId);
                     myIdentity.set("targetProtocolVersion", String.valueOf(DeviceHelper.PROTOCOL_VERSION));
                     OutputStream out = socket.getOutputStream();
@@ -375,7 +375,7 @@ public class LanLinkProvider extends BaseLinkProvider {
                         }
                     });
                     configureSocket(socket);
-                    NetworkPacket myIdentity = DeviceHelper.getDeviceInfo(context).toIdentityPacket();
+                    NetworkPacket myIdentity = linkIdentity();
                     myIdentity.set("targetDeviceId", dial.getDeviceId());
                     myIdentity.set("targetProtocolVersion", String.valueOf(DeviceHelper.PROTOCOL_VERSION));
                     OutputStream out = socket.getOutputStream();
@@ -396,6 +396,15 @@ public class LanLinkProvider extends BaseLinkProvider {
                 }
             });
         }
+    }
+
+    /** This phone's identity on a link, with the port it listens on, if it does: a desk we dialed can then dial back. */
+    @androidx.annotation.VisibleForTesting
+    NetworkPacket linkIdentity() {
+        NetworkPacket identity = DeviceHelper.getDeviceInfo(context).toIdentityPacket();
+        int port = tcpListenerUp ? getTcpPort() : 0;
+        if (port > 0) identity.set("tcpPort", port);
+        return identity;
     }
 
     /** What the QR code says about the desk, standing in for its unencrypted announcement. */
@@ -495,8 +504,7 @@ public class LanLinkProvider extends BaseLinkProvider {
             socket.connect(new java.net.InetSocketAddress(address, tcpPort), 3000);
             configureSocket(socket);
 
-            DeviceInfo myDeviceInfo = DeviceHelper.getDeviceInfo(context);
-            NetworkPacket myIdentity = myDeviceInfo.toIdentityPacket();
+            NetworkPacket myIdentity = linkIdentity();
             myIdentity.set("targetDeviceId", identityPacket.getString("deviceId"));
             myIdentity.set("targetProtocolVersion", identityPacket.getString("protocolVersion"));
 
@@ -582,8 +590,7 @@ public class LanLinkProvider extends BaseLinkProvider {
                 try {
                     NetworkPacket secureIdentityPacket;
                     if (protocolVersion >= 8) {
-                        DeviceInfo myDeviceInfo = DeviceHelper.getDeviceInfo(context);
-                        NetworkPacket myIdentity = myDeviceInfo.toIdentityPacket();
+                        NetworkPacket myIdentity = linkIdentity();
 
                         OutputStream writer = sslSocket.getOutputStream();
                         writer.write(myIdentity.serialize().getBytes(Charsets.UTF_8));
@@ -659,6 +666,7 @@ public class LanLinkProvider extends BaseLinkProvider {
     }
 
     private void addOrUpdateLinkLocked(SSLSocket socket, DeviceInfo deviceInfo, boolean weDialed) throws IOException {
+        final int deskPort = weDialed ? socket.getPort() : 0;
         LanLink link = visibleDevices.get(deviceInfo.id);
         // Checked before the link race hears of it: a socket that is refused must not become the
         // "kept" link that a genuine one arriving within the second would then lose to.
@@ -678,6 +686,7 @@ public class LanLinkProvider extends BaseLinkProvider {
         if (link != null) {
             // Update existing link
             Log.d("DeskLink/LanLinkProvider", "Reusing same link for device " + deviceInfo.id);
+            link.deskPort = deskPort;
             link.reset(socket, deviceInfo);
             onConnectionReplaced(link);
             onDeviceInfoUpdated(deviceInfo);
@@ -685,13 +694,21 @@ public class LanLinkProvider extends BaseLinkProvider {
             // Create a new link
             Log.d("DeskLink/LanLinkProvider", "Creating a new link for device " + deviceInfo.id);
             link = new LanLink(context, deviceInfo, this, socket);
+            link.deskPort = deskPort;
             visibleDevices.put(deviceInfo.id, link);
             onConnectionReceived(link);
         }
         mdnsDiscovery.updateLinkState(() -> allPairedLinked()); // the multicast lock is let go only when every paired computer is linked
         // Remembered only now, after the pinned handshake proved who is at this address. The port is
         // known when we dialed (it is the desk's listener); an accepted socket's port is not.
-        LastLanAddress.INSTANCE.remember(context, deviceInfo.id, socket.getInetAddress(), weDialed ? socket.getPort() : 0);
+        LastLanAddress.INSTANCE.remember(context, deviceInfo.id, socket.getInetAddress(), deskPort);
+    }
+
+    /** Just paired: the address of its link is kept now (it was a stranger's, and refused, when the link came up). */
+    public void rememberPaired(String deviceId) {
+        LanLink link = visibleDevices.get(deviceId);
+        InetAddress address = link == null ? null : link.getRemoteAddress();
+        if (address != null) LastLanAddress.INSTANCE.remember(context, deviceId, address, link.deskPort);
     }
 
     public LanLinkProvider(Context context) {

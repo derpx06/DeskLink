@@ -493,8 +493,11 @@ class FileTransferManagerTest {
         FilesProvider.files["again"] = file
         val source = org.desklink.mobile.webrtc.UriFileSource(phoneContext, android.net.Uri.parse("content://org.desklink.test.files/again"))
         assertTrue(source.hold())
-        source.open(0).use { it.readNBytes(300) }
+        // (Closed last: here, not on a phone, closing a duplicate closes the held file too.)
+        val first = source.open(0)
+        first.readNBytes(300)
         assertArrayEquals(file.readBytes(), source.open(0).use { it.readBytes() })
+        first.close()
         source.close()
     }
 
@@ -863,6 +866,58 @@ class FileTransferManagerTest {
         assertTrue("failed: ${recorder.failures} ${phone.sent.map { it.action.wireName + ":" + (it.message ?: "") }.takeLast(12)} desk=${desk.sent.map { it.action.wireName + ":" + (it.message ?: "") }.takeLast(8)}", ok)
         assertEquals("the second lane was dialled and carried the rest", 2, phoneLanes.dialed)
         assertEquals("the tcp lane was announced twice", 2, phone.sent.count { it.action == WebRtcFileAction.LANE && it.lane?.kind == FileLaneSpec.TCP })
+        assertArrayEquals(bytes, desk.delivered.single().bytes)
+    }
+
+    /** As [pump], but what the desk says and [lost] picks never reaches the phone. */
+    private fun pumpLosing(lost: (WebRtcFileControl) -> Boolean) {
+        do {
+            var progressed = phone.runner.runPending()
+            if (desk.runner.runPending()) progressed = true
+            phone.outControl.poll()?.let { desk.manager.handleControl(deskWire, it); progressed = true }
+            desk.outControl.poll()?.let { if (!lost(it)) phone.manager.handleControl(phoneWire, it); progressed = true }
+            phone.outFrames.poll()?.let { desk.manager.handleFrame(it); progressed = true }
+        } while (progressed)
+    }
+
+    /** Every block of [bytes] is verified over the lane but no acknowledgement arrives; the lane is then given up as stalled. */
+    private fun laneStallsWithEveryBlockVerified(bytes: ByteArray): Future<Boolean> {
+        phoneLanes.offer = true; deskLanes.issues = true
+        val future = startSend(share(bytes, "big.bin"), Recorder())
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+        while (desk.sent.count { it.action == WebRtcFileAction.BLOCK_ACK } < 4 && System.nanoTime() < deadline) {
+            pumpLosing { it.action == WebRtcFileAction.BLOCK_ACK }
+            Thread.sleep(2)
+        }
+        pumpLosing { it.action == WebRtcFileAction.BLOCK_ACK }
+        phone.bufferedAmount = 1L shl 40 // nothing leaves over the data channel yet
+        phone.now += FileLaneProtocol.STALL_MS + 1
+        phone.tick()
+        assertEquals("the lane was given up", 1, webrtcSwitches(phone).size)
+        return future
+    }
+
+    @Test
+    fun aLaneLostAfterTheLastBlockWasVerifiedStillFinishes() {
+        val bytes = data(3 * FileV2.BLOCK_BYTES + 17)
+        val future = laneStallsWithEveryBlockVerified(bytes)
+        pumpLosing { it.action == WebRtcFileAction.BLOCK_NACK } // the desk's word on where it is does not arrive either
+        phone.bufferedAmount = 0
+        phone.tick()
+        assertTrue("the desk acknowledges again what it has", runUntilDone(future))
+        assertTrue(phone.frameCount > 0)
+        assertArrayEquals(bytes, desk.delivered.single().bytes)
+    }
+
+    @Test
+    fun aPositionPastWhatWasAcknowledgedIsWhereTheSenderCarriesOn() {
+        val bytes = data(3 * FileV2.BLOCK_BYTES + 17)
+        val future = laneStallsWithEveryBlockVerified(bytes)
+        pumpLosing { false }
+        phone.bufferedAmount = 0
+        phone.tick()
+        assertTrue(runUntilDone(future))
+        assertEquals("nothing verified went again", 0, phone.frameCount)
         assertArrayEquals(bytes, desk.delivered.single().bytes)
     }
 

@@ -61,7 +61,7 @@ import org.desklink.mobile.ui.compose.tokens
 
 /**
  * The one search field of the app (Home's search and All actions, Notes, Terminals, Settings, the note editor's find):
- * flat and calm, an opaque surface with a hairline, 16 dp corners, at least 52 dp tall; a 20 dp magnifier, the text at
+ * flat and calm, an opaque pill with a hairline (a list card is a rounded box: the field must not read as one more), at least 52 dp tall; a 20 dp magnifier, the text at
  * 16 sp, the accent caret, a dim [placeholder], and a small round clear button (a 48 dp target) once something is typed.
  * Focused, the edge turns accent and thickens to 1.5 dp, and the magnifier takes the accent: no glass, no glow, no sheen.
  * TalkBack calls the field [label] (the placeholder by default: a placeholder is not a label once something is typed).
@@ -91,9 +91,9 @@ fun GlassSearchField(
         modifier.fillMaxWidth().heightIn(min = 52.dp)
             .background(t.surface, shape)
             .border(if (focused) 1.5.dp else 1.dp, edge, shape)
-            .padding(start = 14.dp, end = 4.dp),
+            .padding(start = 18.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(painterResource(org.desklink.mobile.R.drawable.sym_search), contentDescription = null, tint = if (focused) t.accentText else t.textDim, modifier = Modifier.size(20.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -127,4 +127,5 @@ fun GlassSearchField(
     }
 }
 
-private val SearchFieldShape = RoundedCornerShape(16.dp)
+// Not a percentage: at large text the field grows to two lines and keeps the same corners.
+private val SearchFieldShape = RoundedCornerShape(26.dp)

@@ -252,6 +252,7 @@ class CaptureActivity : AppCompatActivity() {
     /** Camera refused: a page that says so and offers the settings, instead of a toast and a window that vanishes. The computer is told now. */
     private fun denied() {
         stage = Stage.DENIED
+        openCap.removeCallbacks(cap) // the request is over: nothing is left to time out
         PhoneCapture.finish(this, "permission")
     }
 
@@ -275,7 +276,12 @@ class CaptureActivity : AppCompatActivity() {
 
     private fun done(ok: Boolean) {
         sent = ok
-        if (!ok) DeskToast.show(this, R.string.capture_not_sent, true)
+        if (!ok) {
+            // What was taken stays here, to send again.
+            DeskToast.show(this, R.string.capture_not_sent, true)
+            busy = false
+            return
+        }
         cleanUp()
         finish()
     }

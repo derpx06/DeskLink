@@ -133,6 +133,23 @@ class ClipboardPluginTest {
     }
 
     @Test
+    fun aDeskCopyOlderThanThePhonesOwnIsLeftAlone() {
+        val now = System.currentTimeMillis()
+        every { clipboardListener.ownCopyAt() } returns now
+        fun desk(text: String, agoMs: Long?) = NetworkPacket("desklink.clipboard").apply {
+            set("content", text)
+            agoMs?.let { set("copiedAgoMs", it) }
+        }
+        Assert.assertTrue(clipboardPlugin.onPacketReceived(desk("old", 60_000)))
+        verify(exactly = 0) { clipboardListener.setText("old") }
+        // Within what two clocks may differ, newer, and with no time (an older desk, "Send clipboard"): taken.
+        clipboardPlugin.onPacketReceived(desk("close", 5_000))
+        clipboardPlugin.onPacketReceived(desk("newer", 1))
+        clipboardPlugin.onPacketReceived(desk("untimed", null))
+        for (text in listOf("close", "newer", "untimed")) verify(exactly = 1) { clipboardListener.setText(text) }
+    }
+
+    @Test
     fun aDeskWithClipboardSharingOffIsKnownToIgnoreAndAnUnknownOneIsNot() {
         val off = org.desklink.mobile.plugins.desksettings.DeskSettingsState(
             keepAwake = false, clipboard = false, notifications = true, relayConfigured = false, relay = false, commandAlerts = true, unlockNearby = false,

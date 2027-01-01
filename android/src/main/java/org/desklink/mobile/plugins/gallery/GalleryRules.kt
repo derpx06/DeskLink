@@ -37,6 +37,19 @@ object GalleryRules {
     /** The newest [SCAN_LIMIT] of one folder's files. */
     fun newest(found: List<Found>): List<Found> = found.sortedByDescending { it.mtime }.take(SCAN_LIMIT)
 
+    /** A folder is listed in full at least this often, whatever its own date says. */
+    const val FULL_LISTING_MS = 15 * 60_000L
+
+    /** A folder listed at [at] with nothing left to do, and its own date ([changed]) just before that. */
+    data class Seen(val changed: Long, val at: Long) {
+        /** Whether nothing can be new in it: its date is known and the same (a new file moves it), and the listing is recent. */
+        fun holds(changedNow: Long, now: Long) = changedNow > 0 && changedNow == changed && now - at in 0 until FULL_LISTING_MS
+    }
+
+    /** Whether a listing left nothing waiting: no file still being written, and none that could have come within the date's own second. */
+    fun settled(found: List<Found>, changed: Long, now: Long): Boolean =
+        now - changed >= SETTLE_MS && found.none { it.size <= 0 || now - it.mtime < SETTLE_MS }
+
     /** At most [MAX_FILES_PER_HOUR] files and [MAX_BYTES_PER_HOUR] bytes in any rolling hour (the computer counts too). */
     class Budget(private val now: () -> Long = android.os.SystemClock::elapsedRealtime) {
         private val sent = ArrayDeque<Pair<Long, Long>>()

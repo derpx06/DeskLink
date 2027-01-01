@@ -183,7 +183,8 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             org.desklink.mobile.ui.SessionGate.check(
                 this,
                 deviceId.orEmpty(),
-                onOpen = {
+                onOpen = open@{
+                    if (isDestroyed) return@open // the screen is another computer's by now
                     forceLandscape()
                     gateOpen = true
                     if (displayMode == org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND) {
@@ -240,6 +241,22 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     override fun onResume() {
         super.onResume()
         applyPrefs()
+        // Here, not in onStart: a new intent for another computer comes between the two, and this one must not be asked again.
+        if (stoppedForScreenOff) {
+            stoppedForScreenOff = false
+            requestDesktopScreen()
+        }
+    }
+
+    /** Opened for another computer (a widget, Home): the view of this one ends, its held keys let go, before the other is asked. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!isAnotherComputer(deviceId, intent.getStringExtra("deviceId"))) return
+        stoppedForScreenOff = false
+        sendStopScreen()
+        SessionLiveNotification.refresh(this, deviceId)
+        setIntent(intent)
+        recreate()
     }
 
     /** The view stopped because the screen went dark: nobody is watching, so no video keeps coming. */
@@ -281,10 +298,6 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     override fun onStart() {
         super.onStart()
         backgroundHandler.removeCallbacks(endInBackground)
-        if (stoppedForScreenOff) {
-            stoppedForScreenOff = false
-            requestDesktopScreen()
-        }
     }
 
     /** Leaving the viewer hands the orientation back at once (the phone must not stay on its side); also in [onDestroy]. */
@@ -1343,6 +1356,9 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     enum class BackgroundAction { NONE, END_NOW, END_AFTER_GRACE }
 
     companion object {
+        /** Whether an intent naming [asked] is for another computer than the one [shown]; one that names none is not. */
+        internal fun isAnotherComputer(shown: String?, asked: String?): Boolean = asked != null && asked != shown
+
         /**
          * What a text-focus report does to the keyboard while control is held: up for a text field (every report, also after
          * Back put it away), down for anything else. Null (no control, or no report yet): leave it as it is.

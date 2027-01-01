@@ -160,6 +160,7 @@ class DeskSettingsPlugin : Plugin() {
     private var lastReport: String? = null
 
     /** This phone's state for the desk (asks.json): sent when it changed, or always with [force] or a [declined] answer. */
+    @Synchronized // two at once could send the older state last
     fun sendReport(declined: String? = null, force: Boolean = false) {
         val features = Asks.features(context, device)
         val prompts = Asks.promptsOn(context)

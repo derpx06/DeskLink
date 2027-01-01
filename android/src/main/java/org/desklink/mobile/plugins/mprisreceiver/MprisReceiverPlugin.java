@@ -32,7 +32,9 @@ import org.desklink.mobile.R;
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -46,7 +48,8 @@ public class MprisReceiverPlugin extends Plugin {
     private static final String TAG = "MprisReceiver";
 
     // TODO: Those two are always accessed together, merge them
-    private HashMap<String, MprisReceiverPlayer> players;
+    /** In Android's order: the one in use first. */
+    private LinkedHashMap<String, MprisReceiverPlayer> players;
     private HashMap<String, MprisReceiverCallback> playerCbs;
 
     private MediaSessionChangeListener mediaSessionChangeListener;
@@ -98,7 +101,7 @@ public class MprisReceiverPlugin extends Plugin {
         if (!NotificationReceiver.hasReadNotificationsPermission(context)) {
             return false;
         }
-        players = new HashMap<>();
+        players = new LinkedHashMap<>();
         playerCbs = new HashMap<>();
         try {
             MediaSessionManager manager = ContextCompat.getSystemService(context, MediaSessionManager.class);
@@ -348,12 +351,15 @@ public class MprisReceiverPlugin extends Plugin {
 
     /**
      * The list, then every player's state past the throttle: a list-only packet would replace the
-     * desk's whole media cache (S3) with names and nothing else.
+     * desk's whole media cache (S3) with names and nothing else. The one in use goes last: the desk
+     * shows the player it heard from last when none plays.
      */
     private void sendFullState() {
         sendPlayerList();
         lastSent.clear();
-        for (MprisReceiverPlayer player : new ArrayList<>(players.values())) sendMetadata(player);
+        List<MprisReceiverPlayer> inUseLast = new ArrayList<>(players.values());
+        Collections.reverse(inUseLast);
+        for (MprisReceiverPlayer player : inUseLast) sendMetadata(player);
     }
 
     private void sendPlayerList() {

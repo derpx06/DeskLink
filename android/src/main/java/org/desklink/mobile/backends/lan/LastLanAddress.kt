@@ -22,7 +22,7 @@ object LastLanAddress {
     private const val KEY = "last_lan_address"
     private const val KEY_LIST = "last_lan_addresses"
 
-    /** One address a desk may be reached at; [port] 0 = unknown (announce only, never dialed). */
+    /** One address a desk may be reached at; [port] 0 = unknown (dialed at the first port of the range). */
     data class Known(val host: String, val port: Int)
 
     /** An address to dial: this desk, there. */
@@ -57,7 +57,7 @@ object LastLanAddress {
     fun targets(context: Context, linked: Set<String>, trustedNetwork: Boolean): List<InetAddress> =
         if (trustedNetwork) announceTargets(stored(context), linked) else emptyList()
 
-    /** The addresses to dial now: known port, not linked, and [backoff] allows it. */
+    /** The addresses to dial now: not linked, and [backoff] allows it. */
     fun dialTargets(context: Context, linked: Set<String>, backoff: DialBackoff, now: Long, trustedNetwork: Boolean): List<Dial> =
         if (trustedNetwork) dialTargets(stored(context), linked, backoff, now) else emptyList()
 
@@ -69,12 +69,14 @@ object LastLanAddress {
             .filter(::usable)
             .distinct()
 
-    /** Pure: [announceTargets]' rules, plus a known port and the backoff's say. Most recent first per desk. */
+    /** Pure: [announceTargets]' rules, plus the backoff's say. Most recent first per desk. */
     fun dialTargets(stored: Map<String, List<Known>>, linked: Set<String>, backoff: DialBackoff, now: Long): List<Dial> =
         stored.filterKeys { it !in linked }.flatMap { (id, list) ->
-            list.filter { it.port > 0 && isNumeric(it.host) }.mapNotNull { known ->
+            list.filter { isNumeric(it.host) }.mapNotNull { known ->
+                // Where a desk nearly always listens; the pinned handshake still decides, and a wrong guess backs off.
+                val port = if (known.port > 0) known.port else LanLinkProvider.MIN_PORT
                 val address = runCatching { InetAddress.getByName(known.host) }.getOrNull()?.takeIf(::usable) ?: return@mapNotNull null
-                Dial(id, address, known.port).takeIf { backoff.canDial("$id/${known.host}:${known.port}", now) }
+                Dial(id, address, port).takeIf { backoff.canDial("$id/${known.host}:$port", now) }
             }
         }
 

@@ -156,4 +156,20 @@ class WebRtcEnvelopeTest {
         val tooBig = NetworkPacket(DeskLinkProtocol.PACKET_TYPE_PING).apply { this["x"] = "y".repeat(50 * 1024) }
         org.junit.Assert.assertNotNull(WebRtcEnvelope.wireRefusal(wireSize(tooBig)))
     }
+
+    /** The transport checks only the binding, so the one decode by whoever takes the message must refuse a bad payload. */
+    @Test
+    fun aBadPayloadPassesTheBindingCheckAndIsRefusedWhereItIsDecoded() {
+        val wire = WebRtcWireBinding.fromAttempt("phone-device", "desktop-device", "01234567-89ab-cdef-0123-456789abcdef")
+        for (channel in listOf(WebRtcChannel.EVENTS, WebRtcChannel.LIVENESS, WebRtcChannel.CONTROL, WebRtcChannel.TERMINAL)) {
+            val bad = WebRtcEnvelope.create(
+                "desktop-device", wire.sessionId, wire.generation, channel, "ping", "x".toByteArray(), 1,
+            ).copy(payloadLength = 2)
+            bad.requireBoundTo("desktop-device", wire.sessionId, wire.generation)
+            assertThrows(IllegalArgumentException::class.java) {
+                bad.validate("desktop-device", wire.sessionId, wire.generation)
+            }
+            assertThrows(IllegalArgumentException::class.java) { WebRtcPacketBridge.decode(wire, bad) }
+        }
+    }
 }

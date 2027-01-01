@@ -180,6 +180,13 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         }
     }
 
+    /** Access taken away in Android's settings: the desk drops what it shows. A listener only unbound for a moment comes back. */
+    override fun onListenerDisconnected() {
+        if (accessGranted()) return
+        serviceReady = false
+        onTurnedOff()
+    }
+
     /**
      * Feature-ready: the full snapshot (contract S1). The ids first, so the desk drops whatever was
      * dismissed while the link was down (no retried cancellations needed), then each body silent.
@@ -557,6 +564,7 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             // (Its card is known by the notification's key, not by this reply id.)
             synchronized(notificationDeliveryLock) { currentNotifications.firstOrNull { RepliableNotification.idFor(it) == id } }
                 ?.let(::sendNotificationCancellation)
+            tellReplyNotSent(message)
             return
         }
         val remoteInputs = arrayOfNulls<RemoteInput>(repliableNotification.remoteInputs.size)
@@ -576,8 +584,21 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             Log.e(TAG, "replyToNotification error (" + e.javaClass.getSimpleName() + ")")
             // The app cancelled the reply handle (the conversation was dismissed): the desk's card goes, as for any other action.
             sendNotificationCancellation(repliableNotification.key)
+            tellReplyNotSent(message)
         }
         // Not taken: the card stays open and a second reply goes through the same handle (removal drops it).
+    }
+
+    /** The words typed at the computer come back to it: nothing else there says they never went. */
+    private fun tellReplyNotSent(message: String) {
+        device.sendPacket(NetworkPacket(PACKET_TYPE_NOTIFICATION).apply {
+            this["id"] = "desklink:reply-not-sent"
+            this["isClearable"] = true
+            this["appName"] = context.getString(R.string.app_name)
+            this["title"] = context.getString(R.string.notification_reply_not_sent)
+            this["text"] = message
+            this["time"] = System.currentTimeMillis().toString()
+        })
     }
 
     private fun extractRepliableNotification(statusBarNotification: StatusBarNotification, key: String): RepliableNotification? {

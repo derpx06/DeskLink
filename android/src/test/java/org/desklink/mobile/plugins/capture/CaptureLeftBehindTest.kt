@@ -41,14 +41,34 @@ class CaptureLeftBehindTest {
         screen.destroy()
     }
 
+    /** A Wi-Fi blip while pages are being scanned: they stay, and are sent when the link is back. */
+    @Test
+    fun aLostLinkDropsOnlyARequestNobodyOpened() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS) // refused, a request ends at once
+        PhoneCapture.request(app, "Desk", CaptureRequest.of("d", "waiting", "scan", "file")!!)
+        PhoneCapture.withdrawn(app, "d")
+        assertEquals("never opened: gone", null, PhoneCapture.current)
+
+        PhoneCapture.request(app, "Desk", CaptureRequest.of("d", "open", "scan", "file")!!)
+        PhoneCapture.opened(app)
+        PhoneCapture.withdrawn(app, "d")
+        assertEquals("on screen: stays", "open", PhoneCapture.current?.captureId)
+        PhoneCapture.cancelledByDesk(app, "d", "open") // the computer still can
+        assertEquals(null, PhoneCapture.current)
+    }
+
     /** Camera refused: the page that says so stays, though the computer was told and the request is over. */
     @Test
     fun aRefusedCameraKeepsItsPageOpen() {
         val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS) // refused, a request ends at once
         PhoneCapture.request(app, "Desk", CaptureRequest.of("d", "refused", "photo", "file")!!)
-        val screen = Robolectric.buildActivity(CaptureActivity::class.java).setup()
+        // Drawn only once refused: the spinner of the waiting page runs Robolectric's clock on, past the page's own ten minutes.
+        val screen = Robolectric.buildActivity(CaptureActivity::class.java).create().start().resume()
         CaptureActivity::class.java.getDeclaredMethod("denied").apply { isAccessible = true }.invoke(screen.get())
-        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+        screen.visible()
+        shadowOf(Looper.getMainLooper()).idleFor(11, TimeUnit.MINUTES)
         assertEquals(null, PhoneCapture.current)
         org.junit.Assert.assertFalse(screen.get().isFinishing)
         screen.destroy()

@@ -101,6 +101,8 @@ object GalleryWatcher {
         @Volatile var sendingSince = 0L
         @Volatile var blocked = false
         var retryScheduled = false
+        /** Folders with nothing left to do, by tree: not listed again while unchanged. Emptied whenever something may be pending. */
+        @Volatile var seen = emptyMap<String, GalleryRules.Seen>()
         val budget = GalleryRules.Budget()
         /** Failures with no known reason, by file: let go after [GalleryRules.MAX_TRIES]. */
         val tries = HashMap<String, Int>()
@@ -143,7 +145,7 @@ object GalleryWatcher {
             wanted.filter { it !in observers }.forEach { key ->
                 val tree = Uri.parse(key.second)
                 val observer = object : ContentObserver(null) {
-                    override fun onChange(selfChange: Boolean) = kickSoon(context)
+                    override fun onChange(selfChange: Boolean) { state(key.first).seen = emptyMap(); kickSoon(context) }
                 }
                 runCatching {
                     context.contentResolver.registerContentObserver(
@@ -157,7 +159,7 @@ object GalleryWatcher {
         devices.forEach { device ->
             val s = state(device.deviceId)
             val accepted = device.getPlugin(DeskSettingsPlugin::class.java)?.settings?.galleryAccepted == true
-            if (!accepted) s.blocked = false // a refusal "off" holds until the computer's switch has been seen off and on again
+            if (!accepted) { s.blocked = false; s.seen = emptyMap() } // a refusal "off" holds until the computer's switch has been seen off and on again
             if (s.sending && System.currentTimeMillis() - s.sendingSince > SENDING_STALE_MS) s.sending = false
             val ready = isOn(context, device.deviceId) && accepted && !s.blocked && device.hasActiveWebRtcFeatureTransport
             if (ready) watching = true
@@ -178,15 +180,22 @@ object GalleryWatcher {
         val p = prefs(context)
         val chosen = listOf(true, false).mapNotNull { shots -> (if (shots) p.getString(shotsKey(id), null) else p.getString(cameraKey(id), null))?.let { shots to it } }
         val sinces = listOf(true, false).associate { shots -> (if (shots) p.getString(shotsKey(id), null) else p.getString(cameraKey(id), null)) to p.getLong(sinceKey(id, shots), Long.MAX_VALUE) }
+        val now = System.currentTimeMillis()
+        val seen = HashMap<String, GalleryRules.Seen>()
         val found = chosen.flatMap { (shots, tree) ->
             if (isLost(context, id, shots)) return@flatMap emptyList() // said once; not asked again until chosen again
+            // Asked before the listing: a picture that arrives in between is found next time.
+            val changed = folderChanged(context, Uri.parse(tree))
+            s.seen[tree]?.takeIf { it.holds(changed, now) }?.let { seen[tree] = it; return@flatMap emptyList() }
             val listed = list(context, Uri.parse(tree))
             if (listed == null) {
                 noteLost(context, id, device.name, shots)
                 emptyList()
-            } else GalleryRules.newest(listed.map { it.copy(folder = tree) })
+            } else GalleryRules.newest(listed.map { it.copy(folder = tree) }).also { if (GalleryRules.settled(it, changed, now)) seen[tree] = GalleryRules.Seen(changed, now) }
         }
-        val next = GalleryRules.toSend(found, ledger, { sinces[it.folder] ?: Long.MAX_VALUE }, System.currentTimeMillis()).firstOrNull() ?: return
+        val next = GalleryRules.toSend(found, ledger, { sinces[it.folder] ?: Long.MAX_VALUE }, System.currentTimeMillis()).firstOrNull()
+        s.seen = if (next == null) seen else emptyMap()
+        if (next == null) return
         if (!s.budget.allows(next.size)) {
             retryLater(context, s, s.budget.nextRoomAt() - android.os.SystemClock.elapsedRealtime())
             return
@@ -258,13 +267,23 @@ object GalleryWatcher {
     private fun retryLater(context: Context, s: State, delayMs: Long) {
         if (s.retryScheduled) return
         s.retryScheduled = true
-        runCatching { worker.schedule({ s.retryScheduled = false; kick(context) }, delayMs.coerceAtLeast(30_000L), TimeUnit.MILLISECONDS) }
+        runCatching { worker.schedule({ s.retryScheduled = false; s.seen = emptyMap(); kick(context) }, delayMs.coerceAtLeast(30_000L), TimeUnit.MILLISECONDS) }
     }
+
+    private fun mayRead(context: Context, tree: Uri) = context.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }
+
+    /** The folder's own last change, one row instead of thousands; 0 when the provider does not say or it cannot be read. */
+    private fun folderChanged(context: Context, tree: Uri): Long = runCatching {
+        if (!mayRead(context, tree)) return 0L
+        val folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        context.contentResolver.query(folder, arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getLong(0) else 0L }
+    }.getOrNull() ?: 0L
 
     /** One level of a picked folder: images are in Pictures/Screenshots and DCIM/Camera, not below. Null when it cannot be read at all. */
     private fun list(context: Context, tree: Uri): List<GalleryRules.Found>? = runCatching {
         // The grant is gone (revoked, or released by a cleanup): the provider may still answer for a while, but not for long.
-        if (context.contentResolver.persistedUriPermissions.none { it.uri == tree && it.isReadPermission }) return null
+        if (!mayRead(context, tree)) return null
         val parent = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val columns = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE,

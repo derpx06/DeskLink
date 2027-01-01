@@ -55,7 +55,8 @@ class CallTracker(
         calls = when (next) {
             LineState.RINGING -> calls + TrackedCall(newId(), STATE_RINGING, incoming = true, startedAt = null)
             LineState.OFFHOOK -> when (previous) {
-                LineState.RINGING -> calls.map { call ->
+                // A waiting call that was declined is gone; the one that was up goes on, not held.
+                LineState.RINGING -> calls.filter { it.callId != declined }.takeIf { it.size in 1 until calls.size } ?: calls.map { call ->
                     when (call.state) {
                         STATE_RINGING -> call.copy(state = STATE_TALKING, startedAt = now())
                         STATE_TALKING -> call.copy(state = STATE_HELD)

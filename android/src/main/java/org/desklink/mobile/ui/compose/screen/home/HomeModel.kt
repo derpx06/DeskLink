@@ -44,7 +44,7 @@ object HomeModel {
             deviceId = id,
             name = device.name,
             connection = connection,
-            updateNeeded = !device.hasActiveWebRtcFeatureTransport && org.desklink.mobile.DeviceInfo.versionsSkew(org.desklink.mobile.BuildConfig.VERSION_NAME, device.deviceInfo.appVersion),
+            updateNeeded = org.desklink.mobile.DeviceInfo.updateNeeded(device.hasActiveWebRtcFeatureTransport, device.isReachable, org.desklink.mobile.BuildConfig.VERSION_NAME, device.deviceInfo.appVersion),
             computers = paired.map { ComputerRow(it.deviceId, it.name, it.toUiModel().connection, it.connectionPath, it.deviceType, PeerFeatures.allowed(it.deviceId).size) },
             notificationsOff = HomeDerive.notificationsOff(android.os.Build.VERSION.SDK_INT, androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED),
             live = LiveSessions(

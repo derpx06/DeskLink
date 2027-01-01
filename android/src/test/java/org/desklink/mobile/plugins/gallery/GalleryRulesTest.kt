@@ -110,6 +110,22 @@ class GalleryRulesTest {
     }
 
     @Test
+    fun anUnchangedFolderIsNotListedAgainForAQuarterOfAnHourAndAnythingPendingListsIt() {
+        val seen = GalleryRules.Seen(changed = now - 60_000, at = now)
+        assertTrue(seen.holds(now - 60_000, now + 60_000))
+        assertFalse("a new picture moved the folder's date", seen.holds(now + 1, now + 60_000))
+        assertFalse("a provider that does not say", GalleryRules.Seen(0, now).holds(0, now + 1))
+        assertFalse("listed in full every 15 minutes all the same", seen.holds(now - 60_000, now + GalleryRules.FULL_LISTING_MS))
+        assertFalse("the clock went back", seen.holds(now - 60_000, now - 1))
+
+        val old = image("old", now - 60_000)
+        assertTrue(GalleryRules.settled(listOf(old), now - 60_000, now))
+        assertFalse("changed this moment: another may follow with the same date", GalleryRules.settled(listOf(old), now - 1000, now))
+        assertFalse("still being written", GalleryRules.settled(listOf(old, image("new", now - 1000)), now - 60_000, now))
+        assertFalse("still empty", GalleryRules.settled(listOf(old.copy(size = 0)), now - 60_000, now))
+    }
+
+    @Test
     fun theFallbackListingWaitsLongWithTheScreenOff() {
         assertEquals(60_000L, GalleryWatcher.pollAfter(screenOn = true))
         assertTrue("not every minute in a pocket", GalleryWatcher.pollAfter(screenOn = false) >= 15 * 60_000L)

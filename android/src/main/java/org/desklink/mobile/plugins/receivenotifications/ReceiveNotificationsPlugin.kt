@@ -74,7 +74,7 @@ class ReceiveNotificationsPlugin : Plugin() {
         DeskNotification.stale(posted, device.deviceId, emptySet()).forEach { manager?.cancel(it, NOTIFICATION_ID) }
     }
 
-    /** A desk's notifications posted here, a minute at most (updates and cancels are not counted). */
+    /** A desk's notifications posted here, a minute at most (updates, resyncs and cancels are not counted). */
     private val posts = org.desklink.mobile.helpers.RateLimiter(org.desklink.mobile.helpers.InboundLimits.MAX_DESK_NOTIFICATIONS_PER_MINUTE, 60_000, "DeskLink/Notifications")
 
     override fun onPacketReceived(np: NetworkPacket): Boolean {
@@ -103,7 +103,8 @@ class ReceiveNotificationsPlugin : Plugin() {
             return true
         }
 
-        if (!posts.allow(device.deviceId)) {
+        val shown = manager?.activeNotifications.orEmpty().mapNotNull { it.tag }
+        if (DeskNotification.counts(note, device.deviceId, shown) && !posts.allow(device.deviceId)) {
             np.payload?.close()
             return true
         }
@@ -197,8 +198,8 @@ class ReceiveNotificationsPlugin : Plugin() {
 
         // A desk with many open notifications must not fill the shade: past 50 Android drops this app's own (transfers, ring).
         // Its newest 24 by its own time stay; an older one is not posted at all.
-        val shown = runCatching { notificationManager.activeNotifications.map { (it.tag ?: "") to it.notification.`when` } }.getOrDefault(emptyList())
-        val (takeDown, post) = DeskNotification.overCap(shown, tag to noti.`when`, device.deviceId)
+        val inShade = runCatching { notificationManager.activeNotifications.map { (it.tag ?: "") to it.notification.`when` } }.getOrDefault(emptyList())
+        val (takeDown, post) = DeskNotification.overCap(inShade, tag to noti.`when`, device.deviceId)
         takeDown.forEach { notificationManager.cancel(it, NOTIFICATION_ID) }
         if (post) notificationManager.notify(tag, NOTIFICATION_ID, noti)
 

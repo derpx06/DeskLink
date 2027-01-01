@@ -30,13 +30,33 @@ class RemoteTextureRenderer(context: Context) : TextureView(context), TextureVie
         isOpaque = false
     }
 
-    override fun onFrame(frame: VideoFrame) = renderer.onFrame(frame)
+    /** The picture's own size, as last drawn. */
+    @Volatile private var picture = 0 to 0
+
+    override fun onFrame(frame: VideoFrame) {
+        val size = frame.rotatedWidth to frame.rotatedHeight
+        if (size != picture) {
+            picture = size
+            post { surfaceTexture?.let(::keepEveryPixel) }
+        }
+        renderer.onFrame(frame)
+    }
+
+    /**
+     * Drawn at the picture's own size, not the view's: in a narrow view it was first shrunk to that, and zooming in then
+     * enlarged what was left. The view puts its own size back whenever it is laid out.
+     */
+    private fun keepEveryPixel(surface: SurfaceTexture) {
+        val (w, h) = picture
+        if (w > 0 && h > 0) surface.setDefaultBufferSize(w, h)
+    }
 
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+        keepEveryPixel(surface)
         renderer.createEglSurface(surface)
     }
 
-    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
+    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = keepEveryPixel(surface)
 
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
         // The GL thread must stop drawing before the surface goes away.

@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.exclude
@@ -69,7 +71,6 @@ import org.desklink.mobile.ui.compose.components.frostSource
 import org.desklink.mobile.ui.compose.components.rememberFrostSource
 import org.desklink.mobile.plugins.notes.NotesStore
 import org.desklink.mobile.plugins.notes.listed
-import org.desklink.mobile.ui.compose.DeskIconButton
 import org.desklink.mobile.ui.compose.components.DeskSearchField
 import org.desklink.mobile.ui.compose.enter
 import androidx.compose.foundation.layout.offset
@@ -206,7 +207,10 @@ fun PaletteScreen(
             )
         }
         // Only what is on screen is composed: groups and rows are flattened into one lazy list, each with a stable key.
-        val rows = remember(sections, query, all, built) { paletteRows(all && query.isBlank(), sections) }
+        // Two tiles side by side (three where the column is wide); at large text the words need the whole width, so it is a list.
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val columns = when { fontScale > org.desklink.mobile.ui.compose.TextScale.CROWDED || configuration.screenWidthDp < 340 -> 1; configuration.screenWidthDp >= 600 -> 3; else -> 2 }
+        val rows = remember(sections, query, all, built, columns) { paletteRows(all && query.isBlank(), sections, columns) }
         val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
         val list: @Composable (Modifier, androidx.compose.ui.unit.Dp) -> Unit = { fill, top -> androidx.compose.foundation.lazy.LazyColumn(
             fill, scroll,
@@ -221,6 +225,14 @@ fun PaletteScreen(
                         org.desklink.mobile.ui.compose.components.GroupLabel(row.title(groupTitleOf = { groupTitle(it, state) }), m.padding(start = 4.dp, bottom = 6.dp), top = if (i == 0) 8.dp else 22.dp)
                     } else SectionHeader(row.title(groupTitleOf = { groupTitle(it, state) }))
                     is PRow.Found -> Box(if (all) m.inGroup(row.first, row.last) else m) { PaletteRow(row.item, query, divider = all && !row.last) { run(row.item.id) } }
+                    is PRow.Tiles -> Row(m.padding(bottom = 10.dp).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        // A tile left alone at the end of its group takes the whole row.
+                        row.entries.forEach { e ->
+                            val each = Modifier.weight(1f).fillMaxHeight()
+                            e.feature?.let { f -> FeatureActionRow(f, state, divider = false, hue = AllActions.hue(f.id), modifier = each, tile = true) { _, _ -> onFeature(f) } }
+                            e.extra?.let { x -> ExtraActionRow(x, state, divider = false, hue = AllActions.hue(x.action), modifier = each, tile = true) { run(x.action) } }
+                        }
+                    }
                     is PRow.Entry -> Box(m.inGroup(row.first, row.last)) {
                         row.entry.feature?.let { f -> FeatureActionRow(f, state, divider = !row.last, hue = AllActions.hue(f.id)) { _, _ -> onFeature(f) } }
                         row.entry.extra?.let { e -> ExtraActionRow(e, state, divider = !row.last, hue = AllActions.hue(e.action)) { run(e.action) } }
@@ -246,7 +258,7 @@ fun PaletteScreen(
             }
         } else {
             Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                DeskIconButton(R.drawable.sym_arrow_back, stringResource(R.string.palette_close), close)
+                org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_arrow_back, stringResource(R.string.palette_close), close)
                 search(Modifier.weight(1f))
             }
             list(Modifier.weight(1f), 0.dp)
@@ -263,12 +275,13 @@ private sealed class PRow(private val base: String) {
         @Composable fun title(groupTitleOf: @Composable (PaletteGroup) -> String): String = if (group != null) stringResource(group.title) else groupTitleOf(palette!!)
     }
     class Found(val item: PaletteItem, val first: Boolean, val last: Boolean) : PRow("i:" + item.id)
+    class Tiles(val entries: List<ActionEntry>) : PRow("t:" + entries.first().id)
     class Entry(val entry: ActionEntry, val first: Boolean, val last: Boolean) : PRow("e:" + entry.id)
 }
 
-private fun paletteRows(unfiltered: Boolean, sections: List<PaletteSection>): List<PRow> = uniqueKeys(
+private fun paletteRows(unfiltered: Boolean, sections: List<PaletteSection>, columns: Int): List<PRow> = uniqueKeys(
     if (unfiltered) AllActions.grouped.flatMap { (group, entries) ->
-        listOf<PRow>(PRow.Header(group, null)) + entries.mapIndexed { i, e -> PRow.Entry(e, i == 0, i == entries.lastIndex) }
+        listOf<PRow>(PRow.Header(group, null)) + if (columns > 1) entries.chunked(columns).map { PRow.Tiles(it) } else entries.mapIndexed { i, e -> PRow.Entry(e, i == 0, i == entries.lastIndex) }
     } else sections.flatMap { s -> listOf<PRow>(PRow.Header(null, s.group)) + s.items.mapIndexed { i, it -> PRow.Found(it, i == 0, i == s.items.lastIndex) } },
 )
 
@@ -351,11 +364,11 @@ private fun PaletteRow(item: PaletteItem, query: String, divider: Boolean, onCli
 
 /** "New terminal" and "New note": palette actions no feature row stands for, as a flat row like the others. */
 @Composable
-private fun ExtraActionRow(e: ExtraAction, state: HomeState, divider: Boolean, hue: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {
+private fun ExtraActionRow(e: ExtraAction, state: HomeState, divider: Boolean, hue: androidx.compose.ui.graphics.Color? = null, modifier: Modifier = Modifier, tile: Boolean = false, onClick: () -> Unit) {
     val title = stringResource(e.title)
     val blocked = HomeDerive.blocker(state, e.action)
     val line = if (blocked != null) stringResource(HomeDerive.needs(blocked), state.name) else stringResource(e.line, *HomeDerive.peerArgs(androidx.compose.ui.platform.LocalContext.current.resources, state))
-    ActionRow(e.icon, title, line, spoken = "$title. $line", label = stringResource(R.string.settings_open), onClick = onClick, dimmed = blocked != null, divider = divider, hue = hue)
+    ActionRow(e.icon, title, line, spoken = "$title. $line", label = stringResource(R.string.settings_open), onClick = onClick, dimmed = blocked != null, divider = divider, hue = hue, modifier = modifier, tile = tile)
 }
 
 internal class Built(val items: List<PaletteItem>, val files: Map<String, org.desklink.mobile.plugins.share.TransferRecord>, val snippets: Map<String, String>)

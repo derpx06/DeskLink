@@ -41,6 +41,19 @@ class BackgroundViewTest {
     private val source = java.io.File("src/main/java/org/desklink/mobile/plugins/mousepad/MousePadActivity.kt").readText()
 
     @Test
+    fun openedForAnotherComputerTheOldViewEndsBeforeTheOtherIsAsked() {
+        assertEquals(true, MousePadActivity.isAnotherComputer("a", "b"))
+        assertEquals(false, MousePadActivity.isAnotherComputer("a", "a"))
+        assertEquals("a plain bring-to-front keeps the view", false, MousePadActivity.isAnotherComputer("a", null))
+        val opened = source.substringAfter("override fun onNewIntent(").substringBefore("    /** The view stopped because")
+        val order = listOf("sendStopScreen()", "setIntent(intent)", "recreate()").map(opened::indexOf)
+        assertEquals(true, order.all { it >= 0 })
+        assertEquals(order.sorted(), order)
+        val start = source.substringAfter("override fun onStart()").substringBefore("override fun finish()")
+        assertEquals("the old computer is not asked again before the new intent", false, start.contains("requestDesktopScreen()"))
+    }
+
+    @Test
     fun backIsNotInterceptedAndAFinishingScreenEndsTheRemoteSession() {
         assertEquals("Back is the system's: it finishes the screen", false, Regex("""BackHandler|onBackPressed|OnBackPressedCallback""").containsMatchIn(source))
         val destroy = source.substringAfter("override fun onDestroy()").substringBefore("override fun onSharedPreferenceChanged")

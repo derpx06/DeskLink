@@ -29,6 +29,17 @@ class ShareActivityFailureTest {
         assertEquals(R.string.share_nothing_toast, ShareActivity.failureMessage(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "")))
     }
 
+    /** Chrome shares a picture with its page's link: only the picture is sent, and it cannot wait as a link does. */
+    @Test fun aPictureSharedWithALinkIsAFileAndPromisesNoText() {
+        val context = RuntimeEnvironment.getApplication()
+        val link = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "https://example.org/a")
+        assertTrue(ShareActivity.doesIntentContainUrl(context, link))
+        assertEquals("https://example.org/a", ShareActivity.sentText(context, link))
+        val picture = Intent(link).putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse("content://other.app/x"))
+        assertFalse(ShareActivity.doesIntentContainUrl(context, picture))
+        assertEquals(null, ShareActivity.sentText(context, picture))
+    }
+
     @Test fun everyMessageSaysWhatToDoNext() {
         val context = RuntimeEnvironment.getApplication()
         assertEquals(

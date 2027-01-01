@@ -93,10 +93,12 @@ object ContactsBook {
             batch = mutableListOf()
             size = 0
         }
-        for ((uid, card) in cards) {
+        for ((uid, whole) in cards) {
             // As JSON (escapes counted): in `uids`, and as a key with its card.
-            val cost = 2 * quoted(uid) + quoted(card) + 3
-            if (cost > budget - 256) continue // ponytail: one oversized card is skipped; the desk asks again after the next snapshot
+            fun costOf(card: String) = 2 * quoted(uid) + quoted(card) + 3
+            // ponytail: an oversized card goes empty, so the desk does not ask for it on every connection
+            val card = if (costOf(whole) > budget - 256) "" else whole
+            val cost = costOf(card)
             if (size + cost > budget - 256) flush()
             batch += uid to card
             size += cost

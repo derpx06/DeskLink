@@ -535,7 +535,10 @@ class DeskLinkApplication : Application() {
         }
 
         override fun pairingSuccessful() {
-            devices.values.forEach { device -> webRtcCoordinatorFor(device).beginIfSupported() }
+            devices.values.forEach { device ->
+                if (device.isPaired) org.desklink.mobile.backends.lan.LanLinkProvider.instance?.rememberPaired(device.deviceId)
+                webRtcCoordinatorFor(device).beginIfSupported()
+            }
             RelayLinkProvider.instance?.onTrustChanged()
             onDeviceListChanged()
         }
@@ -606,6 +609,8 @@ class DeskLinkApplication : Application() {
             }
             if (disconnectedCurrentSession) {
                 device?.setSessionTransport(null)
+                // The next link's first offer waits for the next coordinator: this one is closed and would refuse it.
+                device?.setControlPacketHandler(null)
                 ended = device?.let { webRtcCoordinators.remove(it.deviceId) }
             }
             }
@@ -734,6 +739,8 @@ class DeskLinkApplication : Application() {
         }.onFailure { error ->
             Log.e("DeskLink/Session", "Could not register the ${link.name} session", error)
         }
+        // The first thing the desk hears on the link: this phone is listening on it, and whether it dozes.
+        device.sendDozeState()
     }
 
     fun scheduleForDeletion(device: Device) {

@@ -238,6 +238,8 @@ public class KeyListenerView extends View {
         return event.isSystem() && SpecialKeysMap.get(keyCode, -1) == -1;
     }
 
+    private final HardwareKeys hardwareKeys = new HardwareKeys();
+
     private void sendHardwareKey(int keyCode, KeyEvent event) {
 
         // NOTE: Most keyboards, and specifically the Android default keyboard when
@@ -256,8 +258,10 @@ public class KeyListenerView extends View {
 
         final NetworkPacket np = request();
 
+        // AltGr makes a character (@ on a German keyboard): sent as that, not as Alt with the plain letter.
+        final int altGr = HardwareKeys.altGr(event);
         boolean modifier = false;
-        if (event.isAltPressed()) {
+        if (event.isAltPressed() && altGr == 0) {
             np.set("alt", true);
             modifier = true;
         }
@@ -279,16 +283,21 @@ public class KeyListenerView extends View {
         int specialKey = SpecialKeysMap.get(keyCode, -1);
 
         if (specialKey != -1) {
+            hardwareKeys.clear();
             np.set("specialKey", specialKey);
         } else if (event.getDisplayLabel() != 0 && modifier) {
             //Alt will change the utf symbol to non-ascii characters, we want the plain original letter
             //Since getDisplayLabel will always have a value, we have to check for special keys before
+            hardwareKeys.clear();
             char keyCharacter = event.getDisplayLabel();
             np.set("key", String.valueOf(keyCharacter).toLowerCase(java.util.Locale.ROOT));
         } else {
             //A normal key, but still not handled by the KeyInputConnection (happens with numbers)
-            if (event.getUnicodeChar() == 0) return; // a key with no character (a function key the map does not know)
-            np.set("key", String.valueOf((char) event.getUnicodeChar()));
+            final int typed = altGr != 0 ? altGr : event.getUnicodeChar();
+            if (typed == 0) return; // a key with no character (a function key the map does not know)
+            final String text = hardwareKeys.compose(typed);
+            if (text == null) return; // an accent, waiting for its letter
+            np.set("key", text);
         }
 
         sendKeyPressPacket(np);

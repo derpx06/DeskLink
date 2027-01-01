@@ -120,7 +120,15 @@ public class NotificationReceiver extends NotificationListenerService {
         for (NotificationListener listener : new ArrayList<>(listeners)) {
             listener.onListenerDisconnected();
         }
-        org.desklink.mobile.helpers.PluginAccess.changed();
+        if (hasReadNotificationsPermission(this)) {
+            org.desklink.mobile.helpers.PluginAccess.changed();
+        } else {
+            // Taken away, not a momentary unbind: what needed it is unloaded (so granting it again loads it), and the desks hear it.
+            for (org.desklink.mobile.Device device : org.desklink.mobile.DeskLinkApplication.getInstance().getDevices().values()) {
+                device.launchBackgroundReloadPluginsFromSettings();
+            }
+            org.desklink.mobile.plugins.desksettings.Asks.INSTANCE.reportAll();
+        }
         // Android may leave the listener unbound after this; ask for it back (rate limited, only while access is on).
         org.desklink.mobile.helpers.ListenerRebind.INSTANCE.requestIfNeeded(getApplicationContext(), false);
     }

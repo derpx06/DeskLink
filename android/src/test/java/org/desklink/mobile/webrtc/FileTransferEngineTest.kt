@@ -698,6 +698,19 @@ class FileTransferEngineTest {
         assertTrue(h.bothClean())
     }
 
+    /** A pause on its way when the sender offers again: the receiver drops it when it takes the offer and never says `resume`. */
+    @Test
+    fun anAcceptEndsAPauseThatCrossedTheOffer() {
+        val bytes = data(FileV2.BLOCK_BYTES + 9)
+        val h = harness(bytes)
+        val s = h.newSender()
+        s.start()
+        s.onControl(WebRtcFileControl(action = WebRtcFileAction.PAUSE, transferId = h.id, deviceId = "desk", sessionId = 1, connectionGeneration = 1, transferToken = h.token, reason = FileCodes.STORAGE_FULL))
+        h.pump()
+        assertEquals(h.sha(bytes), h.deliveredSha)
+        assertEquals(FileSender.Outcome.COMPLETED, h.senderOutcomes.last().first)
+    }
+
     // ================================================== bad frames never corrupt
 
     @Test
@@ -905,11 +918,14 @@ class FileTransferEngineTest {
         val s = h.newSender()
         s.start()
         h.pump(limit = 1) // the receiver accepts
-        // The receiver pauses (its queue is full) before the sender has started: the accept must not start frames.
-        s.onControl(WebRtcFileControl(action = WebRtcFileAction.PAUSE, transferId = h.id, deviceId = "desk", sessionId = 1, connectionGeneration = 1, transferToken = h.token, reason = FileCodes.BACKLOG))
         s.onControl((h.toSender.poll() as Msg.Ctl).control)
+        // Its queue is full now. (A pause from before the accept is over: anAcceptEndsAPauseThatCrossedTheOffer.)
+        s.onControl(WebRtcFileControl(action = WebRtcFileAction.PAUSE, transferId = h.id, deviceId = "desk", sessionId = 1, connectionGeneration = 1, transferToken = h.token, reason = FileCodes.BACKLOG))
+        val before = h.framesSent.size
         s.pump()
-        assertEquals("paused: no frames", 0, h.framesSent.size)
+        h.pump() // what was on its way arrives and is acknowledged
+        assertEquals("paused: no frames", before, h.framesSent.size)
+        assertEquals(emptyList<Any>(), h.senderOutcomes)
         s.onControl(WebRtcFileControl(action = WebRtcFileAction.RESUME, transferId = h.id, deviceId = "desk", sessionId = 1, connectionGeneration = 1, transferToken = h.token))
         h.pump()
         assertTrue(h.framesSent.isNotEmpty())

@@ -149,7 +149,7 @@ class LocalPermissionsTest {
     fun aChangeSendsAReportOnlyWhenItsContentDiffersAndNeverBeforeTheLinkIsReady() {
         val device = device()
         val sent = mutableListOf<NetworkPacket>()
-        every { device.sendPacket(any()) } answers { sent += firstArg<NetworkPacket>() }
+        every { device.sendPacket(any(), any()) } answers { sent += firstArg<NetworkPacket>() }
         val p = plugin(device)
         p.sendReport()
         assertEquals(1, sent.size)
@@ -162,7 +162,7 @@ class LocalPermissionsTest {
 
         val down = device(ready = false)
         val none = mutableListOf<NetworkPacket>()
-        every { down.sendPacket(any()) } answers { none += firstArg<NetworkPacket>() }
+        every { down.sendPacket(any(), any()) } answers { none += firstArg<NetworkPacket>() }
         plugin(down).sendReport()
         assertTrue("queued reports would only go stale", none.isEmpty())
     }
@@ -172,7 +172,7 @@ class LocalPermissionsTest {
         val device = device()
         every { device.sendSnapshot(any(), any(), any(), any()) } returns true
         val sent = mutableListOf<NetworkPacket>()
-        every { device.sendPacket(any()) } answers { sent += firstArg<NetworkPacket>() }
+        every { device.sendPacket(any(), any()) } answers { sent += firstArg<NetworkPacket>() }
         val p = plugin(device)
         p.onFeatureReady()
         p.sendReport()
@@ -189,7 +189,7 @@ class LocalPermissionsTest {
         assertTrue(p.onPacketReceived(report.toPacket()))
         assertEquals(report, PeerPermissions.get(id))
         verify(exactly = 0) { device.setPluginEnabled(any(), any()) }
-        verify(exactly = 0) { device.sendPacket(any()) }
+        verify(exactly = 0) { device.sendPacket(any(), any()) }
     }
 
     @Test
@@ -214,7 +214,7 @@ class LocalPermissionsTest {
         val p = plugin(device)
         every { device.getPlugin(PermissionsPlugin::class.java) } returns p
         val sent = mutableListOf<NetworkPacket>()
-        every { device.sendPacket(any()) } answers { sent += firstArg<NetworkPacket>() }
+        every { device.sendPacket(any(), any()) } answers { sent += firstArg<NetworkPacket>() }
         DeskLinkApplication.getInstance().devices[id] = device
         PermissionsReporter.reportAll()
         // Off the calling thread: wait for it.
@@ -222,5 +222,44 @@ class LocalPermissionsTest {
         val deadline = System.currentTimeMillis() + 5_000
         while (sent.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(20)
         assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun aReportThatWasNotSentGoesAgainAtTheNextLook() {
+        val device = device()
+        var tries = 0
+        every { device.sendPacket(any(), any()) } answers {
+            if (++tries == 1) secondArg<Device.SendPacketStatusCallback>().onFailure(IllegalStateException("no link"))
+        }
+        val p = plugin(device)
+        p.sendReport()
+        p.sendReport()
+        assertEquals("the desk never heard the first", 2, tries)
+        p.sendReport()
+        assertEquals("it heard the second", 2, tries)
+    }
+
+    /** Two changes at once: the report read first must not be sent last. */
+    @Test
+    fun theLastReportSentIsTheLastOneRead() {
+        val device = device()
+        val sentBy = java.util.Collections.synchronizedList(mutableListOf<Thread>())
+        every { device.sendPacket(any(), any()) } answers { sentBy += Thread.currentThread() }
+        val p = plugin(device)
+        val reading = java.util.concurrent.CountDownLatch(1)
+        val slow = Thread { p.sendReport() }
+        every { device.isPluginEnabled(any()) } answers {
+            if (Thread.currentThread() !== slow) return@answers true
+            if (reading.count > 0) {
+                reading.countDown()
+                Thread.sleep(500)
+            }
+            false
+        }
+        slow.start()
+        assertTrue(reading.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        p.sendReport()
+        slow.join(5_000)
+        assertEquals(listOf(slow, Thread.currentThread()), sentBy.toList())
     }
 }

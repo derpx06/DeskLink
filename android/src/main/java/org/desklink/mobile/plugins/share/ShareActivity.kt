@@ -63,7 +63,7 @@ class ShareActivity : AppCompatActivity() {
             return
         }
         val devices = DeskLinkApplication.getInstance().devices.values
-        this.intentHasUrl = doesIntentContainUrl(intent)
+        this.intentHasUrl = doesIntentContainUrl(this, intent)
         this.uiDevices = devices
             .filter { device -> device.isPaired && (intentHasUrl || device.isReachable) }
             .map { it.toUiModel() }
@@ -119,14 +119,6 @@ class ShareActivity : AppCompatActivity() {
             DeskToast.system(this, R.string.share_unavailable_toast, true)
         }
         finish()
-    }
-
-    private fun doesIntentContainUrl(intent: Intent?): Boolean {
-        intent?.extras?.let { extras ->
-            val url = extras.getCharSequence(Intent.EXTRA_TEXT)?.toString()
-            return URLUtil.isHttpUrl(url) || URLUtil.isHttpsUrl(url)
-        }
-        return false
     }
 
     private fun storeUrlForFutureDelivery(
@@ -194,7 +186,7 @@ class ShareActivity : AppCompatActivity() {
                     val armed = org.desklink.mobile.ui.compose.components.rememberArmed()
                     org.desklink.mobile.ui.compose.components.ConfirmSendDialog(
                         c.device.name, c.what, armed,
-                        onSend = { confirming = null; deviceClicked(device = c.device, intentHasUrl = doesIntentContainUrl(c.intent), intent = c.intent) },
+                        onSend = { confirming = null; deviceClicked(device = c.device, intentHasUrl = doesIntentContainUrl(this@ShareActivity, c.intent), intent = c.intent) },
                         onCancel = { finish() },
                     )
                 }
@@ -232,12 +224,12 @@ class ShareActivity : AppCompatActivity() {
     private fun confirmShare(deviceId: String, intent: Intent) {
         val device = DeskLinkApplication.getInstance().getDevice(id = deviceId) ?: return finish()
         // Files cannot wait for a computer that is away (only a link can): said now, not after the person has tapped Send.
-        if (!doesIntentContainUrl(intent) && !device.isReachable) {
+        if (!doesIntentContainUrl(this, intent) && !device.isReachable) {
             DeskToast.system(this, getString(R.string.share_desk_away, device.name), true)
             return finish()
         }
         val what = ShareEntry.summary(
-            this, intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
+            this, sentText(this, intent),
             ShareUris.fromOutside(this, streamUris(intent)),
             if (Intent.ACTION_SEND_MULTIPLE == intent.action) streamUris(intent).size else if (intent.hasExtra(Intent.EXTRA_STREAM)) 1 else 0,
         )
@@ -259,6 +251,17 @@ class ShareActivity : AppCompatActivity() {
         internal fun failureMessage(intent: Intent): Int =
             if (intent.hasExtra(Intent.EXTRA_STREAM) || Intent.ACTION_SEND_MULTIPLE == intent.action) R.string.share_unreadable_toast
             else R.string.share_nothing_toast
+
+        /** The text of [intent] that is sent. With files there is none: only they go, so their caption or link is not promised on the sheet. */
+        internal fun sentText(context: android.content.Context, intent: Intent): String? =
+            if (ShareUris.fromOutside(context, streamUris(intent)).isNotEmpty()) null
+            else intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+
+        /** A link by itself, which can wait for a computer that is away; a picture shared with its link is a file. */
+        internal fun doesIntentContainUrl(context: android.content.Context, intent: Intent): Boolean {
+            val text = sentText(context, intent)
+            return URLUtil.isHttpUrl(text) || URLUtil.isHttpsUrl(text)
+        }
 
         /** Runs [share] on [intent]: whether it handed something on; a read that throws (a revoked grant) is a failure, not a crash. */
         internal fun runShare(share: (Intent) -> Boolean, intent: Intent): Boolean =

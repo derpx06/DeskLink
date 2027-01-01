@@ -27,32 +27,32 @@
 
     <string name="everything_send_files_line">Photos and files to %1$s</string>
     <string name="everything_send_link_line">Open a web page on %1$s</string>
-    <string name="everything_bucket_line">A folder that stays the same on both, even offline</string>
-    <string name="everything_desk_screen_line">See %1$s and use this device as its touchpad</string>
+    <string name="everything_bucket_line">A shared folder, even offline</string>
+    <string name="everything_desk_screen_line">See it and control it from here</string>
     <!-- The Everything row for Desk screen, seen from the phone: %1$s is the computer's name. The tiles say "Computer screen". -->
     <string name="everything_desk_screen">%1$s\'s screen</string>
     <string name="everything_extend">This device as a second screen</string>
     <string name="everything_extend_line">More room for %1$s\'s windows</string>
-    <string name="everything_share_screen_line">Show this device on %1$s and use it from there</string>
-    <string name="everything_glide_line">Move %1$s\'s mouse past its screen edge onto this device</string>
+    <string name="everything_share_screen_line">Show this device on %1$s</string>
+    <string name="everything_glide_line">Move %1$s\'s mouse onto this device</string>
     <string name="everything_terminals_line">Command lines you can use on both</string>
     <string name="everything_lock_line">Lock %1$s from here</string>
-    <string name="everything_unlock_line">Unlock %1$s with this device when you are close by</string>
+    <string name="everything_unlock_line">Unlock %1$s when you are close by</string>
     <string name="everything_notifications">Notifications on %1$s</string>
-    <string name="everything_notifications_line">See and answer this device\'s notifications on %1$s</string>
+    <string name="everything_notifications_line">See and answer them there</string>
     <string name="everything_desk_notifications">%1$s\'s notifications here</string>
-    <string name="everything_desk_notifications_line">%1$s\'s notifications show on this device</string>
-    <string name="everything_calls_line">See who is calling, answer and dial from %1$s</string>
+    <string name="everything_desk_notifications_line">They show on this device</string>
+    <string name="everything_calls_line">Answer and dial from %1$s</string>
     <string name="everything_contacts_line">Caller names and contacts on %1$s</string>
     <string name="everything_clipboard_line">Copy on one, paste on the other</string>
     <string name="everything_notes_line">Notes that show on both</string>
     <string name="everything_media">Music and videos</string>
-    <string name="everything_media_line">Play, pause and skip what is playing on %1$s</string>
+    <string name="everything_media_line">Play, pause and skip on %1$s</string>
     <string name="everything_media_nothing">Nothing is playing on %1$s right now. Start something there and it shows here.</string>
-    <string name="everything_ring_line">Find %1$s by making it ring. It can ring this device too.</string>
+    <string name="everything_ring_line">Find %1$s by making it ring</string>
     <string name="everything_ping_line">Check that %1$s hears this device</string>
     <string name="everything_tiles">Tiles and widgets</string>
-    <string name="everything_tiles_line">Start things from Quick Settings or your home screen</string>
+    <string name="everything_tiles_line">For Quick Settings and your home screen</string>
     <string name="everything_pair_line">Add another computer the same way</string>
 
     <string name="everything_step_turn_on">Off on this device</string>
@@ -62,7 +62,7 @@
     <string name="everything_step_calls">Needs permission for calls</string>
     <string name="everything_step_contacts">Needs permission for contacts</string>
     <string name="everything_glide_asking">%1$s is asking to use Glide</string>
-    <string name="everything_glide_off">Off. It moves %1$s\'s mouse onto this device.</string>
+    <string name="everything_glide_off">Off. Moves %1$s\'s mouse onto this device.</string>
     <string name="everything_glide_locked">Stopped while this device was locked. It is unlocked now, so try again.</string>
     <string name="everything_turned_on">%1$s is on for %2$s</string>
     <string name="everything_glide_again">%1$s can Glide onto this device again</string>
@@ -107,7 +107,7 @@
     <string name="all_group_computer">The computer</string>
     <string name="all_group_phone">Phone and calls</string>
     <string name="all_group_help">Help</string>
-    <string name="all_new_terminal_line">A command line on %1$s, started from this device</string>
+    <string name="all_new_terminal_line">Start one on %1$s</string>
     <string name="all_new_note_line">Write something down; it shows on both</string>
     <string name="home_recently">Recently</string>
     <string name="home_recent_clipboard">On this device\'s clipboard</string>

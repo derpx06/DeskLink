@@ -8,6 +8,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.desklink.mobile.Device
+import org.desklink.mobile.NetworkPacket
+import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 import org.desklink.mobile.session.DeviceManager
 import org.desklink.mobile.session.PairingState
 import org.desklink.mobile.session.SessionBinding
@@ -64,6 +66,42 @@ class FeatureReadyOrderTest {
                 .invoke(s.coordinator, s.binding, ATTEMPT)
         }
         verify { s.device.setWebRtcTransport(s.peer) }
+    }
+
+    private fun handoverFlag(s: Setup, name: String) = field("handover").get(s.coordinator)!!.let { handover ->
+        handover.javaClass.getDeclaredField(name).apply { isAccessible = true }.setBoolean(handover, true)
+    }
+
+    private fun early(s: Setup, channel: WebRtcChannel, packet: NetworkPacket) = synchronized(s.lock) {
+        val desk = WebRtcWireBinding.fromAttempt("zzzz-desk", "0000-phone", ATTEMPT)
+        cls.getDeclaredMethod("finishByEarlyFeature", SessionBinding::class.java, String::class.java, WebRtcWireBinding::class.java, WebRtcEnvelope::class.java)
+            .apply { isAccessible = true }
+            .invoke(s.coordinator, s.binding, ATTEMPT, field("activeWireBinding").get(s.coordinator), WebRtcPacketBridge.encode(desk, packet, System.currentTimeMillis(), channel))
+    }
+
+    @Test
+    fun `a feature that overtakes the desk's feature-ready finishes the handover once`() {
+        val s = setup()
+        every { s.peer.handoverState() } returns WebRtcHandoverState.CAPABILITIES_CONFIRMED
+        val ping = NetworkPacket(DeskLinkProtocol.PACKET_TYPE_PING)
+        early(s, WebRtcChannel.EVENTS, ping)
+        verify(exactly = 0) { s.device.setWebRtcTransport(any()) } // ours is not sent, the desk is not verified
+
+        handoverFlag(s, "peerAuthenticated")
+        handoverFlag(s, "localFeatureReadySent")
+        early(s, WebRtcChannel.EVENTS, NetworkPacket(DeskLinkProtocol.PACKET_TYPE_HEARTBEAT))
+        verify(exactly = 0) { s.device.setWebRtcTransport(any()) }
+
+        early(s, WebRtcChannel.EVENTS, ping)
+        verify(exactly = 1) { s.device.setWebRtcTransport(s.peer) }
+
+        // The late feature-ready itself changes nothing more.
+        synchronized(s.lock) {
+            cls.getDeclaredMethod("remoteFeatureReadyLocked", SessionBinding::class.java, String::class.java, WebRtcTransport::class.java)
+                .apply { isAccessible = true }
+                .invoke(s.coordinator, s.binding, ATTEMPT, s.peer)
+        }
+        verify(exactly = 1) { s.device.onFeatureReady() }
     }
 
     @Test

@@ -3,11 +3,14 @@ package org.desklink.mobile.plugins.mousepad
 
 import android.app.Activity
 import android.content.Context
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import androidx.test.core.app.ApplicationProvider
+import io.mockk.every
+import io.mockk.mockk
 import org.desklink.mobile.NetworkPacket
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -217,5 +220,36 @@ class KeyInputConnectionTest {
             assertFalse(view.onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key)))
         }
         assertEquals(0, packets.size)
+    }
+
+    /** A key of a physical keyboard: [plain] by itself, [altGr] with right Alt. */
+    private fun hardware(plain: Int, altGr: Int, meta: Int): KeyEvent = mockk(relaxed = true) {
+        every { metaState } returns meta
+        every { isAltPressed } returns (meta and KeyEvent.META_ALT_ON != 0)
+        every { displayLabel } returns 'Q'
+        every { getUnicodeChar(any()) } answers { if (firstArg<Int>() and KeyEvent.META_ALT_ON != 0) altGr else plain }
+        every { unicodeChar } returns (if (meta and KeyEvent.META_ALT_ON != 0) altGr else plain)
+    }
+
+    @Test fun altGrSendsItsCharacterAndAnAltThatMakesNoneStaysAlt() {
+        val right = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_RIGHT_ON
+        val left = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+        view.onKeyDown(KeyEvent.KEYCODE_Q, hardware('q'.code, '@'.code, right))
+        view.onKeyDown(KeyEvent.KEYCODE_Q, hardware('q'.code, 'q'.code, right))
+        view.onKeyDown(KeyEvent.KEYCODE_Q, hardware('q'.code, 0, right))
+        view.onKeyDown(KeyEvent.KEYCODE_Q, hardware('q'.code, '@'.code, left))
+        assertEquals(listOf("@", "alt+q", "alt+q", "alt+q"), sent())
+    }
+
+    @Test fun aDeadKeyWaitsForItsLetter() {
+        val acute = 0xB4 or KeyCharacterMap.COMBINING_ACCENT
+        val keys = HardwareKeys()
+        fun typed(vararg unicode: Int) = unicode.map(keys::compose)
+        assertEquals(listOf(null, "é", "e"), typed(acute, 'e'.code, 'e'.code))
+        assertEquals("twice, or with a space: the accent itself", listOf(null, "´", null, "´"), typed(acute, acute, acute, ' '.code))
+        assertEquals("no such letter: both", listOf(null, "´1"), typed(acute, '1'.code))
+        assertEquals(null, keys.compose(acute))
+        keys.clear()
+        assertEquals("e", keys.compose('e'.code))
     }
 }

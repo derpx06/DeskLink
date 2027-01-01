@@ -73,6 +73,9 @@ public class LanLink extends BaseLink {
 
     private volatile SSLSocket socket = null;
 
+    /** The port the desk listens on, known when we dialed this link; else 0. */
+    volatile int deskPort = 0;
+
     /** The address of the peer on the current socket, or null when there is none. */
     @androidx.annotation.Nullable
     public java.net.InetAddress getRemoteAddress() {
