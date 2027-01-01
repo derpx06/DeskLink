@@ -55,7 +55,13 @@ fn unrequested_bucket_data_is_refused_and_a_requested_file_is_accepted() {
 #[test]
 fn the_sender_cancelling_cleans_up_both_sides_and_later_frames_are_ignored() {
     let rig = Rig::new("cancel-sender");
-    let source = rig.source("f.bin", &payload(6 * BLOCK_BYTES as usize, 21));
+    // More than may be unacknowledged, and no block is ever acknowledged: the
+    // file cannot end before the cancel, however late this thread looks.
+    let source = rig.source("f.bin", &payload(12 * BLOCK_BYTES as usize, 21));
+    *rig.ba.control_hook.lock().unwrap() = Some(Box::new(|control| match control.action {
+        FileAction::BlockAck => Fate::Drop,
+        _ => Fate::Deliver,
+    }));
     let id = rig.a().start_send(&source).unwrap();
     eventually("some blocks", || {
         (!rig.ba.sent(FileAction::BlockAck).is_empty()).then_some(())
@@ -83,8 +89,7 @@ fn the_sender_cancelling_cleans_up_both_sides_and_later_frames_are_ignored() {
 #[test]
 fn the_receiver_cancelling_cleans_up_both_sides() {
     let rig = Rig::new("cancel-receiver");
-    // More than may be unacknowledged, and no block is ever acknowledged: the
-    // file cannot end before the cancel, however late this thread looks.
+    // As above: it cannot end before the cancel.
     let source = rig.source("f.bin", &payload(12 * BLOCK_BYTES as usize, 22));
     *rig.ba.control_hook.lock().unwrap() = Some(Box::new(|control| match control.action {
         FileAction::BlockAck => Fate::Drop,
