@@ -388,7 +388,7 @@ mod tests {
         };
         let folder = std::env::temp_dir().join(format!("desklink-menu-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&folder).unwrap();
-        let mut wanted: Vec<PathBuf> = (0..600)
+        let wanted: Vec<PathBuf> = (0..600)
             .map(|at| folder.join(format!("é {at}.txt")))
             .collect();
         wanted
@@ -423,10 +423,17 @@ mod tests {
                 .unwrap();
             chosen.Execute().unwrap();
         }
-        let (device, mut files) = heard.recv().unwrap();
-        files.sort();
-        wanted.sort();
-        assert_eq!((device.as_str(), files), ("p1", wanted));
+        let (device, files) = heard.recv().unwrap();
+        // By name: a temporary folder may be given in its short form (RUNNER~1), and Explorer says the long one.
+        let names = |files: &[PathBuf]| {
+            let mut names: Vec<_> = files
+                .iter()
+                .map(|file| file.file_name().unwrap().to_owned())
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!((device.as_str(), names(&files)), ("p1", names(&wanted)));
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

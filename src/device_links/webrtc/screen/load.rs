@@ -53,7 +53,7 @@ impl Load {
     pub(super) fn take(&self) -> Option<f64> {
         let micros = self.0.micros.swap(0, Ordering::Relaxed);
         let pictures = self.0.pictures.swap(0, Ordering::Relaxed);
-        (pictures >= Self::ENOUGH).then(|| micros as f64 / pictures as f64 / 1000.0)
+        (pictures >= Self::ENOUGH).then_some(micros as f64 / pictures as f64 / 1000.0)
     }
 }
 
