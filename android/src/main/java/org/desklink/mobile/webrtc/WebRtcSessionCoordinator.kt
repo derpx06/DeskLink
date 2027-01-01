@@ -3410,7 +3410,8 @@ class WebRtcSessionCoordinator(
         transport?.detachScreenCapture()?.let { ParkedScreen.park(context, device.deviceId, it) }
         ParkedScreen.linkLost(device.deviceId)
         val shareKept = ParkedScreen.holds(device.deviceId)
-        if (shareKept) PhoneScreenCaptureService.refreshNotice(context)
+        // Not left to the plugin below: it may be unloaded already, and the sharing notice would stay up with nothing shared.
+        if (shareKept) PhoneScreenCaptureService.refreshNotice(context) else if (transport != null) PhoneScreenCaptureService.endFor(context, device.deviceId)
         device.getPlugin(ScreenControlPlugin::class.java)?.let { screen ->
             screen.clearRemoteVideoTrack()
             if (transport != null) screen.onCapturePeerClosed(kept = shareKept)

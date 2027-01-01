@@ -46,7 +46,8 @@ def main(gstreamer: Path, out: Path, runtime: Path | None = None) -> None:
     libraries = {file.name.lower(): file for file in (gstreamer / "bin").glob("*.dll")}
     libraries |= {file.name.lower(): file for file in runtime.glob("*.dll")} if runtime else {}
     plugins = [gstreamer / "lib/gstreamer-1.0" / f"gst{name}.dll" for name in PLUGINS]
-    modules = sorted((gstreamer / "lib/gio/modules").glob("*.dll"))
+    # Without the one that looks for a web proxy: it does not load on Windows, and nothing here goes through a proxy.
+    modules = sorted(file for file in (gstreamer / "lib/gio/modules").glob("*.dll") if file.stem.lower() != "giolibproxy")
     ours = [file for file in out.glob("*.*") if file.suffix.lower() in (".dll", ".exe") and file.name.lower() not in libraries]
     waiting = [*plugins, *modules, *(libraries[f"{name}.dll"] for name in ENGINE)]
     needed: set[Path] = set(waiting[len(plugins) + len(modules) :])

@@ -28,6 +28,13 @@ import org.desklink.mobile.ui.compose.screen.tabs.TerminalsPanel
 import org.desklink.mobile.webrtc.terminal.TerminalClientState
 import org.desklink.mobile.webrtc.terminal.TerminalLinkState
 import org.desklink.mobile.webrtc.terminal.TerminalSessionState
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -94,6 +101,20 @@ class HomeInteractionTest {
             tap(text)
             assertEquals("tapping \"$text\"", listOf("close", call), calls)
         }
+    }
+
+    /** The list was scrolled down when the words were typed: the best match came in above it, out of sight. */
+    @Test
+    @Config(sdk = [34], qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun theBestMatchIsInViewWhereverTheListWas() {
+        show { PaletteScreen(state(), actions(), onClose = {}, onSendLink = {}, all = true) }
+        compose.onNode(hasSetTextAction()).performTextInput("scree")
+        compose.waitForIdle()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Screen and control"))
+        compose.onNodeWithText("Computer screen").assertIsNotDisplayed()
+        compose.onNode(hasSetTextAction()).performTextInput("n")
+        compose.waitForIdle()
+        compose.onNodeWithText("Computer screen").assertIsDisplayed()
     }
 
     @Test

@@ -115,14 +115,17 @@ class FlowControlledSenderTest {
     @Test
     fun concurrentSendersAndTheObserverKeepEveryMessageOnceAndInOrderPerSender() {
         val sent = java.util.Collections.synchronizedList(mutableListOf<String>())
-        val concurrent = FlowControlledSender({ 0 }, { sent += String(it); true }, highWater = 100, lowWater = 20)
+        // The first write takes its time, as on a busy computer: everything else waits behind it, and all of it fits what may wait.
+        val each = FlowControlledSender.MAX_HELD_MESSAGES / 4
+        val first = java.util.concurrent.atomic.AtomicBoolean(true)
+        val concurrent = FlowControlledSender({ 0 }, { if (first.getAndSet(false)) Thread.sleep(300); sent += String(it); true }, highWater = 100, lowWater = 20)
         val threads = (0 until 4).map { t ->
-            Thread { repeat(200) { n -> concurrent.send("$t:$n".toByteArray(), cb("x")); concurrent.onBufferedAmountChange() } }
+            Thread { repeat(each) { n -> concurrent.send("$t:$n".toByteArray(), cb("x")); concurrent.onBufferedAmountChange() } }
         }
         threads.forEach(Thread::start)
         threads.forEach { it.join(10_000) }
-        assertEquals(800, sent.size)
-        for (t in 0 until 4) assertEquals((0 until 200).map { "$t:$it" }, sent.filter { it.startsWith("$t:") })
+        assertEquals(4 * each, sent.size)
+        for (t in 0 until 4) assertEquals((0 until each).map { "$t:$it" }, sent.filter { it.startsWith("$t:") })
     }
 
     @Test

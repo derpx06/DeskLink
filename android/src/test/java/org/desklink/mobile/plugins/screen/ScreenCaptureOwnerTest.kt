@@ -19,8 +19,8 @@ class ScreenCaptureOwnerTest {
         every { stopService(any()) } returns true
     }
 
-    private fun plugin(id: String) = ScreenControlPlugin().also { p ->
-        p.setContext(context, mockk<Device>(relaxed = true) { every { deviceId } returns id })
+    private fun plugin(id: String, on: Boolean = true) = ScreenControlPlugin().also { p ->
+        p.setContext(context, mockk<Device>(relaxed = true) { every { deviceId } returns id; every { isPluginEnabled(any()) } returns on })
         p.onCreate()
     }
 
@@ -36,9 +36,16 @@ class ScreenCaptureOwnerTest {
         verify(exactly = 0) { context.stopService(any()) }
     }
 
-    @Test fun theSharingDeskGoingAwayStopsIt() {
+    /** Wi-Fi went: plugins are unloaded while the closing connection is still about to keep the capture (slower with the sound on). */
+    @Test fun theSharingDeskOutOfReachLeavesItToTheConnection() {
         PhoneScreenCaptureService.sharingDeviceId = "desk-a"
         plugin("desk-a").onDestroy()
+        verify(exactly = 0) { context.stopService(any()) }
+    }
+
+    @Test fun turningTheFeatureOffStopsIt() {
+        PhoneScreenCaptureService.sharingDeviceId = "desk-a"
+        plugin("desk-a", on = false).onDestroy()
         verify(exactly = 1) { context.stopService(any()) }
     }
 }

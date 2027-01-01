@@ -235,8 +235,12 @@ fn youtube_thumbnail(page: &str) -> Option<String> {
     valid.then(|| format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"))
 }
 
-/// Every property of `interface` on player `name`, in one call.
-fn all_properties(bus: &gio::DBusConnection, name: &str, interface: &str) -> glib::VariantDict {
+/// Every property of `interface` on player `name`, in one call; `None` when it does not answer.
+fn all_properties(
+    bus: &gio::DBusConnection,
+    name: &str,
+    interface: &str,
+) -> Option<glib::VariantDict> {
     let reply = bus
         .call_sync(
             Some(name),
@@ -249,18 +253,15 @@ fn all_properties(bus: &gio::DBusConnection, name: &str, interface: &str) -> gli
             500,
             gio::Cancellable::NONE,
         )
-        .ok();
-    glib::VariantDict::new(
-        reply
-            .map(|reply| reply.child_value(0))
-            .filter(|v| v.type_() == glib::VariantTy::VARDICT)
-            .as_ref(),
-    )
+        .ok()?;
+    let all = reply.child_value(0);
+    (all.type_() == glib::VariantTy::VARDICT).then(|| glib::VariantDict::new(Some(&all)))
 }
 
 fn read_player(bus: &gio::DBusConnection, bus_name: &str) -> Option<Player> {
-    let root = all_properties(bus, bus_name, ROOT);
-    let player = all_properties(bus, bus_name, PLAYER);
+    // One that hangs cannot be played or paused either: it is not offered.
+    let player = all_properties(bus, bus_name, PLAYER)?;
+    let root = all_properties(bus, bus_name, ROOT).unwrap_or_default();
     let flag = |key: &str| player.lookup::<bool>(key).ok().flatten().unwrap_or(false);
     let name = root
         .lookup::<String>("Identity")
@@ -378,6 +379,29 @@ mod tests {
                 "org.mpris.MediaPlayer2.firefox.instance_1_42"
             ]
         );
+    }
+
+    /// A hung video player was shown as "org.gnome.Showtime", with a play button that did nothing.
+    #[test]
+    fn a_player_that_does_not_answer_is_not_offered() {
+        let Ok(players) = Players::open() else {
+            return; // no session bus here
+        };
+        let name = format!("org.mpris.MediaPlayer2.silent_{}", std::process::id());
+        let owned = players.0.call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "RequestName",
+            Some(&(name.as_str(), 0u32).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            1000,
+            gio::Cancellable::NONE,
+        );
+        assert!(owned.is_ok(), "{owned:?}");
+        let seen = players.read().expect("the bus answers");
+        assert!(seen.iter().all(|player| player.bus_name != name));
     }
 
     #[test]
