@@ -223,6 +223,13 @@ impl SessionLink {
         self.carrier().pairing_transport()
     }
 
+    /// Whether this link goes through the relay, closed or not. A missing
+    /// [`Self::local_ip`] does not say so: a closed LAN link has none either.
+    pub fn is_relay(&self) -> bool {
+        self.pairing_transport()
+            == crate::device_links::pairing_transport::PairingTransportKind::Relay
+    }
+
     /// The code to compare in `pairing`, once both numbers are here.
     pub fn verification_key(&self, pairing: &PairingHandler) -> Option<String> {
         pairing.code(&self.local_public_der, &self.remote_public_der)

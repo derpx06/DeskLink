@@ -29,7 +29,7 @@ pub(crate) fn ice_config_for(
         // No local address and no relay in this build: a closed LAN link.
         // The default route's addresses, and never a server (LAN operation
         // needs none); `start_initiator` builds nothing over a closed link.
-        None if !crate::device_links::relay_link::RELAY_ENABLED => {
+        None if !crate::device_links::relay_link::enabled() => {
             ice.local_ips = crate::device_links::relay_link::route::default_route_addresses();
         }
         // Bootstrapped through the relay: the internet path, with STUN for
@@ -46,11 +46,11 @@ pub(crate) fn ice_config_for(
             if ice.stun_servers.is_empty() {
                 ice.stun_servers.push(DEFAULT_STUN_SERVER.to_string());
             }
-            ice.turn_servers.extend(turn);
+            ice.turn_servers.extend(route::best_turn(turn));
         }
     }
     // TURN comes with the relay and only with it: the LAN never needs it.
-    if !crate::device_links::relay_link::RELAY_ENABLED {
+    if !crate::device_links::relay_link::enabled() {
         ice.turn_servers.clear();
     }
     ice.relay_only =

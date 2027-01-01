@@ -330,10 +330,11 @@ class WebRtcSessionCoordinator(
      * doubling to [DeskAskGate.MAX_GAP_MS] while asks do not end in a feature transport. A state ask the
      * desktop may ignore (it answers it as the deterministic initiator); never an unbounded loop. Called
      * from the LAN heartbeat path ([onBootstrapReconnected]) after its in-flight check; not for a relay
-     * link, whose registration already asks.
+     * link alone, whose registration already asks. A relay link in reserve beside the LAN one changes nothing.
      */
-    private fun askDeskToOfferIfSilent() {
-        if (device.relayLink != null) return
+    @androidx.annotation.VisibleForTesting
+    internal fun askDeskToOfferIfSilent() {
+        if (!device.hasLanLink) return
         val now = SystemClock.elapsedRealtime()
         val ask = synchronized(lock) {
             deskAsk.tryAsk(
@@ -1123,7 +1124,7 @@ class WebRtcSessionCoordinator(
                     "Rejected unexpected WebRTC offer from non-initiator"
                 }
                 val sdp = requiredString(message.payload, "sdp", MAX_SDP_BYTES)
-                // Fetched before the lock: the relay's TURN grant may take 2 s.
+                // Fetched before the lock: the relay's TURN grant may take 5 s.
                 val repeated = synchronized(lock) { activeAttemptId == message.sessionAttemptId }
                 val iceServers = if (repeated) emptyList() else iceServersForPath()
                 synchronized(lock) {
@@ -3220,7 +3221,7 @@ class WebRtcSessionCoordinator(
                     return@Runnable
                 }
                 if (synchronized(lock) { closed || activeAttemptId != null }) return@Runnable
-                // Fetched before the lock: the relay's TURN grant may take 2 s.
+                // Fetched before the lock: the relay's TURN grant may take 5 s.
                 val iceServers = runCatching { iceServersForPath() }
                 synchronized(lock) {
                     if (closed || activeAttemptId != null) return@synchronized
@@ -3313,7 +3314,7 @@ class WebRtcSessionCoordinator(
     /**
      * See [selectIceServers]. The relay grant is requested only for a peer
      * bootstrapped through the relay with "Use TURN" on (docs/RELAY.md §5).
-     * Blocks up to 2 s for the grant: never call it under [lock] or on the main thread.
+     * Blocks up to 5 s for the grant: never call it under [lock] or on the main thread.
      */
     private fun iceServersForPath(): List<PeerConnection.IceServer> {
         val preferences = PreferenceManager.getDefaultSharedPreferences(context)
@@ -3492,6 +3493,7 @@ class WebRtcSessionCoordinator(
     /** A negotiation not feature-ready [FEATURE_READY_TIMEOUT_MS] after the answer is rebuilt, through the ladder. */
     private fun armFeatureReadyWatchdogLocked(binding: SessionBinding, attemptId: String) {
         featureReadyWatchdog?.cancel(false)
+        val limit = featureReadyTimeoutMs(away = device.relayLink != null && !device.hasLanLink)
         featureReadyWatchdog = recoveryExecutor.schedule({
             val stalled = synchronized(lock) {
                 featureReadyWatchdog = null
@@ -3499,9 +3501,9 @@ class WebRtcSessionCoordinator(
                     transport?.isReadyForPackets() != true
             }
             if (stalled) {
-                scheduleRecovery(binding, attemptId, "Not feature-ready ${FEATURE_READY_TIMEOUT_MS / 1000} s after the answer", notifyPeer = false)
+                scheduleRecovery(binding, attemptId, "Not feature-ready ${limit / 1000} s after the answer", notifyPeer = false)
             }
-        }, FEATURE_READY_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        }, limit, TimeUnit.MILLISECONDS)
     }
 
     private fun cancelAnswerWatchdogLocked() {
@@ -3645,6 +3647,12 @@ class WebRtcSessionCoordinator(
         const val ANSWER_TIMEOUT_MS = 5_000L
         /** As the desk: a negotiation not feature-ready this long after the answer is rebuilt. */
         const val FEATURE_READY_TIMEOUT_MS = 10_000L
+        /** The same over the relay: a slow mobile line needs about 9 s (the desk's NEGOTIATION_TIMEOUT_AWAY). */
+        const val FEATURE_READY_TIMEOUT_AWAY_MS = 20_000L
+
+        fun featureReadyTimeoutMs(away: Boolean): Long =
+            if (away) FEATURE_READY_TIMEOUT_AWAY_MS else FEATURE_READY_TIMEOUT_MS
+
         /** A little longer than the desktop's own two-minute portal timeout. */
         private const val REMOTE_REQUEST_TIMEOUT_SECONDS = 135L
 

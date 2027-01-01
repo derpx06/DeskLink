@@ -997,6 +997,63 @@ fn a_second_share_on_one_connection_adapts_its_bitrate() {
     pair.answerer.close();
 }
 
+/// This computer's screen over the relay, which carries 3 Mbit/s: whatever
+/// moves on it, the share finds that rate and the picture keeps coming.
+#[test]
+#[ignore = "50 s, and the line must be limited: relay/lab/share.sh"]
+fn a_share_fits_a_three_megabit_line() {
+    let pair = loopback();
+    wait_for_channel(&pair.answerer_events, WebRtcChannel::Control);
+    let source = test_source();
+    // The whole picture moves all the time, like a page being scrolled.
+    for (name, value) in [
+        ("pattern", "zone-plate"),
+        ("kx2", "12"),
+        ("ky2", "12"),
+        ("kt", "2"),
+    ] {
+        source.set_property_from_str(name, value);
+    }
+    let share = super::super::screen::DesktopScreenCapture::attach_source(
+        &pair.answerer.pipeline,
+        &pair.answerer.webrtcbin,
+        source,
+        None,
+        1280,
+        720,
+        super::super::screen::ScreenRequest::FALLBACK,
+        Some(pair.answerer.screen_continuity()),
+    )
+    .unwrap();
+    let stream = assert_far_side_decodes(&pair.offerer_events);
+    let (mut shown, mut longest, mut stalled) = (stream.frames_shown(), 0, 0);
+    let mut late = Vec::new();
+    for second in 1..=40 {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let (now, rate) = (stream.frames_shown(), share.encoder_bitrate().unwrap());
+        eprintln!(
+            "{second:2} s: {} frames, {} kbit/s",
+            now - shown,
+            rate / 1000
+        );
+        stalled = if now == shown { stalled + 1 } else { 0 };
+        longest = longest.max(stalled);
+        shown = now;
+        if second > 20 {
+            late.push(rate);
+        }
+    }
+    let average = late.iter().sum::<i32>() / late.len() as i32;
+    assert!(
+        average < 3_300_000,
+        "it never found the line: {average} bit/s"
+    );
+    assert!(longest < 3, "the picture stood still for {longest} s");
+    let _ = share.stop();
+    pair.offerer.close();
+    pair.answerer.close();
+}
+
 /// One screen packet as `webrtcbin` is handed it: sequence number, RTP
 /// timestamp, SSRC, VP8 picture id, and whether it starts a keyframe.
 fn vp8_packet(data: &[u8]) -> Option<(u16, u32, u32, Option<u16>, bool)> {

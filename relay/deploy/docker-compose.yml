@@ -6,10 +6,15 @@
 # with the bridge gateway), and the relay sees Caddy as 127.0.0.1, which is
 # the default trusted proxy.
 
+# Docker's default of 1024 open files would end at some 300 devices.
+x-many-files: &many-files
+  nofile: 100000
+
 services:
   caddy:
     image: caddy:2.9.1
     restart: unless-stopped
+    ulimits: *many-files
     network_mode: host
     environment:
       RELAY_DOMAIN: ${RELAY_DOMAIN:?set RELAY_DOMAIN in .env}
@@ -26,6 +31,7 @@ services:
       dockerfile: deploy/Dockerfile
     image: desklink-relay:latest
     restart: unless-stopped
+    ulimits: *many-files
     network_mode: host
     environment:
       DESKLINK_RELAY_CF_TOKEN: ${DESKLINK_RELAY_CF_TOKEN:-}
@@ -36,8 +42,9 @@ services:
 
   coturn:
     profiles: ["coturn"]
-    image: coturn/coturn:4.6.2
+    image: coturn/coturn:4.19.2
     restart: unless-stopped
+    ulimits: *many-files
     network_mode: host
     # The secret is read from the environment by the container's own start line (a shell expansion at run time),
     # not passed in the compose `command`: it is not in `docker inspect`'s Args and not in this file. It is

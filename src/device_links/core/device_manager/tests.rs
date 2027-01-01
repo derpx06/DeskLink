@@ -788,6 +788,11 @@ fn a_feature_queues_only_in_the_real_handover_window() {
         !manager.handover_window_open(&binding).unwrap(),
         "a stalled attempt"
     );
+    binding.link.close();
+    assert!(
+        !manager.handover_window_open(&binding).unwrap(),
+        "a closed Wi-Fi link is not the relay, which gets longer"
+    );
 }
 
 /// A batch the queue dropped is told once, and only when a person did it.

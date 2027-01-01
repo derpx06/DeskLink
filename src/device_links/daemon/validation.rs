@@ -197,7 +197,7 @@ pub(super) fn connect_to_device(
     // A beacon from a restarted peer must be dialled even though this side
     // still holds a session for its dead previous process.
     let wanted = || {
-        sessions.wants_bootstrap_connection(&initial_info.id)
+        sessions.wants_lan_link(&initial_info.id)
             || sessions.peer_restarted(&initial_info.id, initial_info.instance_id.as_deref())
     };
     if !wanted() {

@@ -49,6 +49,16 @@ pub(crate) fn unavailable_words(phone: &str) -> String {
     format!("Can't reach {phone} · Try again")
 }
 
+/// The same, off the LAN: why, and what helps. Starts with the words
+/// [`is_unavailable`] looks for, so "Try again" is offered too.
+pub(super) fn unavailable_away_words(phone: &str, share_used_up: bool) -> String {
+    if share_used_up {
+        format!("Can't reach {phone}: today's share of away-from-home traffic is used up. Use the same Wi-Fi, or try tomorrow")
+    } else {
+        format!("Can't reach {phone}: one of the two networks blocks the connection. Try another network or the same Wi-Fi")
+    }
+}
+
 /// Whether `error` is the unavailable state, which has a "Try Again" control.
 pub(crate) fn is_unavailable(error: &str) -> bool {
     error.starts_with("Can't reach ")
@@ -96,8 +106,9 @@ pub(super) fn note_lacking(device_id: &str, lacks: bool) {
 }
 
 /// What the exhausted ladder says for `device_id`: "Update DeskLink on …" when
-/// the phone keeps lacking the liveness channel, else "Can't reach …".
-pub(super) fn exhausted_words(device_id: &str, phone: &str) -> String {
+/// the phone keeps lacking the liveness channel, else "Can't reach …", with the
+/// reason when the two met through the relay (`via_relay`).
+pub(super) fn exhausted_words(device_id: &str, phone: &str, via_relay: bool) -> String {
     let lacking = lacking_streaks()
         .lock()
         .ok()
@@ -105,6 +116,11 @@ pub(super) fn exhausted_words(device_id: &str, phone: &str) -> String {
         .unwrap_or(0);
     if lacking >= LACKING_STREAK_FOR_UPDATE {
         update_words(phone)
+    } else if via_relay {
+        unavailable_away_words(
+            phone,
+            crate::device_links::relay_link::client::relay_share_used_up(device_id),
+        )
     } else {
         unavailable_words(phone)
     }

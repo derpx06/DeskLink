@@ -535,6 +535,14 @@ impl DeviceManager {
         !self.has_live_bootstrap_link(device_id)
     }
 
+    /// Whether a LAN connection to `device_id` is worth dialling: it has no
+    /// live link, or only the relay's. A relay link is standby capacity, so
+    /// the LAN is still looked for; without that a phone that came home
+    /// stayed on the internet path for as long as the relay link lived.
+    pub fn wants_lan_link(&self, device_id: &str) -> bool {
+        self.wants_bootstrap_connection(device_id) || self.bootstrap_is_relay(device_id)
+    }
+
     /// Whether `device_id`'s live bootstrap link is a relay link (it has no
     /// local address, unlike a LAN socket).
     pub fn bootstrap_is_relay(&self, device_id: &str) -> bool {

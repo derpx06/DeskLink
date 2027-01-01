@@ -60,6 +60,14 @@ impl TurnBackend {
         !matches!(self, TurnBackend::None)
     }
 
+    /// How long new credentials last, in seconds.
+    pub fn ttl(&self) -> u64 {
+        match self {
+            TurnBackend::None | TurnBackend::Cloudflare { .. } => CLOUDFLARE_TTL,
+            TurnBackend::Coturn { ttl, .. } => *ttl,
+        }
+    }
+
     /// Returns the ICE servers and their lifetime in seconds. Errors are
     /// generic on purpose; the caller only reports `turn-denied`.
     pub fn credentials(&self, fp: &str, now_unix: u64) -> Result<(Vec<IceServer>, u64), String> {

@@ -1,0 +1,40 @@
+{
+  "_comment": "What a later DeskLink (one with the relay) may send that today's has never heard of. A peer that does not know a thing skips it and keeps everything else.",
+  "identity": {
+    "id": 0,
+    "type": "desklink.identity",
+    "body": {
+      "deviceId": "future00000000000000000000000001",
+      "deviceName": "Later",
+      "deviceType": "hologram",
+      "protocolVersion": 9,
+      "incomingCapabilities": ["desklink.clipboard", "desklink.relay.v2"],
+      "outgoingCapabilities": ["desklink.clipboard", "desklink.relay.v2"],
+      "caps": ["relay.v2"],
+      "instanceId": "0123456789abcdef",
+      "appVersion": "9.1.0",
+      "relay": {"url": "wss://relay.example/v1", "region": 7},
+      "awayFromHome": true
+    }
+  },
+  "knownCapability": "desklink.clipboard",
+  "unknownCapability": "desklink.relay.v2",
+  "signal": {
+    "signalingVersion": 1,
+    "requestId": "request-1",
+    "sessionAttemptId": "attempt-1",
+    "fromDeviceId": "later",
+    "toDeviceId": "today",
+    "timestamp": 1000,
+    "messageType": "ice_candidate",
+    "payload": {
+      "sdpMid": "0",
+      "sdpMLineIndex": 0,
+      "candidate": "candidate:3 1 UDP 41885439 203.0.113.10 49161 typ relay raddr 198.51.100.7 rport 40000",
+      "region": "bom"
+    },
+    "signature": "c2ln",
+    "via": "relay"
+  },
+  "signalCanonical": "1:19:request-19:attempt-15:later5:today4:100013:ice_candidate112:sdpMLineIndex=0\ncandidate=candidate:3 1 UDP 41885439 203.0.113.10 49161 typ relay raddr 198.51.100.7 rport 40000"
+}
