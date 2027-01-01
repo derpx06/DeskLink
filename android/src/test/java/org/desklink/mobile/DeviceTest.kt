@@ -200,6 +200,17 @@ class DeviceTest {
         Assert.assertNotNull(device.deviceInfo.certificate)
     }
 
+    /** Settings said "Runs DeskLink 0.3.0" for ever about a computer paired with 0.3.0 and updated since. */
+    @Test
+    fun aPairedComputersNewVersionIsNoticedAndSaved() {
+        val device = Device(context, "testDevice")
+        Assert.assertTrue(device.updateDeviceInfo(device.deviceInfo.copy(appVersion = "0.4.1")))
+        Assert.assertEquals("0.4.1", device.deviceInfo.appVersion)
+        Assert.assertEquals("0.4.1", Device(context, "testDevice").deviceInfo.appVersion)
+        Assert.assertFalse("none said: the last one stays", device.updateDeviceInfo(device.deviceInfo.copy(appVersion = null)))
+        Assert.assertEquals("0.4.1", device.deviceInfo.appVersion)
+    }
+
     /** A computer that sends no caps, or none of the "cannot" ones, is treated as before; one that says it cannot is believed. */
     @Test
     fun whatAComputerCannotDoComesFromItsCaps() {
