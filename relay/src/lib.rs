@@ -16,6 +16,8 @@ pub mod limits;
 pub mod server;
 #[cfg(feature = "server")]
 pub mod turn;
+#[cfg(feature = "server")]
+mod wake;
 
 #[cfg(feature = "server")]
 pub use server::{Server, Shared};

@@ -5,9 +5,7 @@
 //! presence rule testable with plain channels.
 
 use std::collections::{HashMap, HashSet};
-use std::io::{Read, Write};
-use std::os::fd::AsRawFd;
-use std::os::unix::net::UnixStream;
+use std::net::TcpStream;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
@@ -16,6 +14,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::protocol::{ErrorCode, ServerMessage, CLOSE_RATE_LIMITED, CLOSE_REPLACED};
+use crate::wake::{self, Sleeper, Waker};
 
 /// Forwarded bytes allowed to wait for one slow receiver. Past this the
 /// sender is told the peer is offline instead of the relay buffering for it.
@@ -34,27 +33,25 @@ pub enum Outbound {
 #[derive(Clone)]
 pub struct Outbox {
     tx: Sender<Outbound>,
-    /// Written to after every send: the owner sleeps on the other end.
-    wake: Arc<UnixStream>,
+    /// Told after every send: the owner sleeps on the other end.
+    wake: Waker,
     queued: Arc<AtomicUsize>,
 }
 
 pub struct Inbox {
     rx: Receiver<Outbound>,
-    wake: UnixStream,
+    wake: Sleeper,
     queued: Arc<AtomicUsize>,
 }
 
 pub fn outbox() -> std::io::Result<(Outbox, Inbox)> {
     let (tx, rx) = channel();
-    let (wake, woken) = UnixStream::pair()?;
-    wake.set_nonblocking(true)?;
-    woken.set_nonblocking(true)?;
+    let (wake, woken) = wake::pair()?;
     let queued = Arc::new(AtomicUsize::new(0));
     Ok((
         Outbox {
             tx,
-            wake: Arc::new(wake),
+            wake,
             queued: queued.clone(),
         },
         Inbox {
@@ -83,18 +80,13 @@ impl Outbox {
         }
         self.queued.fetch_add(text.len(), Ordering::Relaxed);
         let sent = self.tx.send(Outbound::Frame(text)).is_ok();
-        self.wake();
+        self.wake.wake();
         sent
     }
 
     fn close(&self, code: u16, reason: &'static str) {
         let _ = self.tx.send(Outbound::Close(code, reason));
-        self.wake();
-    }
-
-    /// A full pipe already wakes the owner.
-    fn wake(&self) {
-        let _ = (&*self.wake).write(&[1]);
+        self.wake.wake();
     }
 }
 
@@ -108,19 +100,8 @@ impl Inbox {
     }
 
     /// Sleeps until `socket` can be read, something was queued, or `timeout`.
-    pub fn wait(&self, socket: &impl AsRawFd, timeout: Duration) {
-        let entry = |fd| libc::pollfd {
-            fd,
-            events: libc::POLLIN,
-            revents: 0,
-        };
-        let mut fds = [entry(socket.as_raw_fd()), entry(self.wake.as_raw_fd())];
-        let millis = timeout.as_millis().min(60_000) as libc::c_int + 1;
-        // SAFETY: `fds` is a live array of the length given, and both
-        // descriptors outlive the call. Any outcome is a reason to look again.
-        unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, millis) };
-        let mut bytes = [0u8; 64];
-        while (&self.wake).read(&mut bytes).is_ok_and(|read| read > 0) {}
+    pub fn wait(&self, socket: &TcpStream, timeout: Duration) {
+        self.wake.wait(socket, timeout);
     }
 }
 
