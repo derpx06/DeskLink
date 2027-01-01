@@ -39,6 +39,18 @@ pub(crate) const TRANSIENT_DISCONNECT_GRACE: std::time::Duration =
 /// How long a fresh peer may take to reach feature-ready before it is rebuilt.
 /// The measured LAN path is under 1 s; 10 s leaves room for a slow phone.
 pub(crate) const NEGOTIATION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+/// [`NEGOTIATION_TIMEOUT`] over the relay (Android's
+/// `FEATURE_READY_TIMEOUT_AWAY_MS`): on a train's 4G (300 ms, 3 % lost) every
+/// attempt takes about 9 s, and ones that were nearly there were thrown away.
+pub(crate) const NEGOTIATION_TIMEOUT_AWAY: std::time::Duration = std::time::Duration::from_secs(20);
+
+pub(crate) fn negotiation_timeout(away: bool) -> std::time::Duration {
+    if away {
+        NEGOTIATION_TIMEOUT_AWAY
+    } else {
+        NEGOTIATION_TIMEOUT
+    }
+}
 
 /// How long this side's offer may go without an answer before a new one is
 /// sent (Android's `ANSWER_TIMEOUT_MS`): after a drop the first offer often
@@ -52,11 +64,12 @@ pub(super) fn negotiation_stalled(
     age: std::time::Duration,
     unanswered: bool,
     dozing: bool,
+    away: bool,
 ) -> Option<std::time::Duration> {
     let limit = if unanswered && !dozing {
         ANSWER_TIMEOUT
     } else {
-        NEGOTIATION_TIMEOUT
+        negotiation_timeout(away)
     };
     (age >= limit).then_some(limit)
 }

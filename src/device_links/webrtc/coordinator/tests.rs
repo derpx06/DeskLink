@@ -1756,16 +1756,23 @@ fn an_unanswered_offer_is_sent_again_sooner_than_a_slow_negotiation() {
     let secs = std::time::Duration::from_secs;
     let stalled = super::negotiation_stalled;
     assert_eq!(super::liveness::ANSWER_TIMEOUT, secs(5), "Android's");
-    assert_eq!(stalled(secs(4), true, false), None);
-    assert_eq!(stalled(secs(5), true, false), Some(secs(5)));
+    assert_eq!(stalled(secs(4), true, false, false), None);
+    assert_eq!(stalled(secs(5), true, false, false), Some(secs(5)));
     assert_eq!(
-        stalled(secs(9), false, false),
+        stalled(secs(9), false, false, false),
         None,
         "answered: still going"
     );
-    assert_eq!(stalled(secs(9), true, true), None, "dozing");
-    assert_eq!(stalled(secs(10), false, false), Some(secs(10)));
-    assert_eq!(stalled(secs(10), true, true), Some(secs(10)));
+    assert_eq!(stalled(secs(9), true, true, false), None, "dozing");
+    assert_eq!(stalled(secs(10), false, false, false), Some(secs(10)));
+    assert_eq!(stalled(secs(10), true, true, false), Some(secs(10)));
+    assert_eq!(
+        stalled(secs(19), false, false, true),
+        None,
+        "a slow line away"
+    );
+    assert_eq!(stalled(secs(20), false, false, true), Some(secs(20)));
+    assert_eq!(stalled(secs(5), true, false, true), Some(secs(5)));
 }
 
 /// Feature-ready no longer resets the ladder: only a minute of healthy

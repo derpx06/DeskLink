@@ -206,6 +206,7 @@ pub(super) fn spawn_event_worker(
                         started.elapsed(),
                         unanswered,
                         is_dozing(&binding.device_id),
+                        away,
                     )
                 })
                 .flatten();
