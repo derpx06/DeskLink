@@ -4,9 +4,10 @@
 
 Smoother screen sharing, calmer pages and a round of fixes. Works with 0.4.0 on the other device.
 
-- Lighter screen sharing on Windows: less work for each picture, and old pictures are dropped, not queued.
+- DeskLink in File Explorer on Windows: right-click files to send them to a device, also hundreds at once, and find what you received in the sidebar.
+- Smoother screen sharing from Windows: moving a window stays even, and a slow computer shares at a steady rate instead of stuttering.
 - Steadier on weak Wi-Fi: the picture follows the connection, and a still screen gets sharp again.
-- The phone's keyboard opens when needed: only for a tap in a text field on the computer.
+- The phone's keyboard opens when needed: for a tap in a text field on the computer, now on Windows too, and for nothing else.
 - Calmer pages: search, All tools and pairing fit small windows and large text.
 - Windows remembers its window: it opens where you left it, and full screen has a button to leave.
 - Files carry on after a bad moment: a step that did not get through is tried again.

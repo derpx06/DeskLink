@@ -544,7 +544,7 @@ pub(crate) fn desktop_share_selftest(device_id: &str) -> Result<String, String> 
 
     let pipeline = gst::Pipeline::new();
     let capture = pipewire_source(&source.fd, source.node_id, source.pipewire_serial)?;
-    let (scale, convert, rate, filter, queue, encoder, payloader) =
+    let (scale, convert, filter, queue, encoder, payloader) =
         encoder_chain(source.width, source.height, ScreenRequest::FALLBACK)?;
     let sink = gst::ElementFactory::make("fakesink")
         .property("sync", false)
@@ -557,7 +557,6 @@ pub(crate) fn desktop_share_selftest(device_id: &str) -> Result<String, String> 
     let chain = [
         capture,
         system_memory,
-        rate,
         scale,
         convert,
         filter,

@@ -12,7 +12,7 @@ from pathlib import Path
 PLUGINS = """
 app audioconvert audioparsers audioresample audiotestsrc coreelements d3d11 d3d12 dtls isomp4 level matroska
 mediafoundation nice openh264 opus opusparse playback rtp rtpmanager sctp soup srtp typefindfunctions videoconvertscale
-videofilter videoparsersbad videorate videotestsrc volume vpx wasapi2 webrtc
+videofilter videoparsersbad videotestsrc volume vpx wasapi2 webrtc
 """.split()
 # What the engine itself is linked to.
 ENGINE = "gstreamer-1.0-0 gstapp-1.0-0 gstvideo-1.0-0 gstwebrtc-1.0-0 gstsdp-1.0-0 gstrtp-1.0-0 gdk_pixbuf-2.0-0".split()

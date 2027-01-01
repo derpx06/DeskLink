@@ -8,10 +8,8 @@ use super::*;
 /// Debug builds, `DESKLINK_SCREEN_H264=1`: send the desk's screen as VA-API
 /// hardware H.264 instead of software VP8 — an experiment to measure against
 /// VP8 (Phase 1c), off unless asked for, and only where VA can encode.
-/// GStreamer 1.24 (Ubuntu 24.04) `videorate` in drop-only mode asserts that every buffer it pushes has
-/// a duration, and a PipeWire screen-cast buffer from mutter has none: the assertion aborts the whole
-/// process the moment a share is granted (found in a real GNOME session). A missing duration is given
-/// a nominal one, a frame at the cap, before the element sees the buffer; newer GStreamer is unaffected.
+/// A PipeWire screen-cast buffer from mutter has no duration, which the encoder shares out its bits by. A missing one is
+/// given a nominal one, a frame at the cap.
 pub(super) fn ensure_buffer_durations(element: &gst::Element, fps: i32) {
     let nominal =
         gst::ClockTime::from_nseconds(1_000_000_000 / u64::try_from(fps.max(1)).unwrap_or(1));
@@ -58,8 +56,7 @@ fn vp8_threads(cores: usize) -> usize {
     }
 }
 
-/// Everything between a frame source and RTP, linked as: frame-rate cap,
-/// scale, convert, size, leaky queue, low-latency VP8, payloader.
+/// Everything between a frame source and RTP, linked as: scale, convert, size, leaky queue, low-latency VP8, payloader.
 ///
 /// Sharp text first (Phase 1c): the picture is scaled with Lanczos (or VA-API
 /// post-processing when the GPU has it) to the phone's own long side; the
@@ -74,7 +71,6 @@ pub(crate) fn encoder_chain(
     request: ScreenRequest,
 ) -> Result<
     (
-        gst::Element,
         gst::Element,
         gst::Element,
         gst::Element,
@@ -103,13 +99,7 @@ pub(crate) fn encoder_chain(
     let scale = make("videoscale", "videoscale")?;
     set_if_present(&scale, "method", "lanczos");
     set_if_present(&scale, "n-threads", "4");
-    // A cap, never a constant rate: drops frames above `fps`, never repeats
-    // or holds one back (a held last frame of a change was up to 500 ms).
-    let rate = make("videorate", "videorate")?;
-    set_if_present(&rate, "drop-only", "true");
-    set_if_present(&rate, "max-rate", &fps.to_string());
-    set_if_present(&rate, "skip-to-first", "true");
-    ensure_buffer_durations(&rate, fps);
+    ensure_buffer_durations(&scale, fps);
     let filter = make("capsfilter", "capsfilter")?;
     // One frame, leaky: if the encoder falls behind, the *newest* frame
     // wins instead of a queue of stale ones adding latency.
@@ -146,7 +136,7 @@ pub(crate) fn encoder_chain(
         set_if_present(&payloader, "aggregate-mode", "zero-latency");
         set_if_present(&payloader, "config-interval", "-1");
         debug_log!("[DeskLink] Screen experiment: VA-API H.264 to the phone");
-        return Ok((scale, convert, rate, filter, queue, encoder, payloader));
+        return Ok((scale, convert, filter, queue, encoder, payloader));
     }
     let encoder = make("vp8enc", "vp8enc")?;
     let payloader = make("rtpvp8pay", "rtpvp8pay")?;
@@ -191,7 +181,7 @@ pub(crate) fn encoder_chain(
     // libwebrtc's VP8 depacketiser recovers from loss with 15-bit picture
     // ids; without them a lost packet costs a visible stall.
     set_if_present(&payloader, "picture-id-mode", "15-bit");
-    Ok((scale, convert, rate, filter, queue, encoder, payloader))
+    Ok((scale, convert, filter, queue, encoder, payloader))
 }
 
 /// Turns the picture the way the capture's `image-orientation` tag says, and

@@ -41,7 +41,17 @@ pub(crate) fn follow(wanted: Vec<(String, String)>) {
     // Shortcuts are COM objects that want a thread of their own kind.
     std::thread::spawn(move || {
         crate::guard("send to", (), || {
-            let done = folder().and_then(|folder| write(&folder, &program()?, &wanted));
+            let done = program().and_then(|program| {
+                let explorer = match wanted.is_empty() {
+                    true => super::explorer::remove(),
+                    false => super::explorer::write(&program, &wanted),
+                };
+                if let Err(error) = explorer {
+                    eprintln!("[DeskLink] Explorer's menu and sidebar could not be kept: {error}");
+                    *failed() = Some(Instant::now());
+                }
+                write(&folder()?, &program, &wanted)
+            });
             if let Err(error) = done {
                 eprintln!("[DeskLink] The \"Send to\" menu could not be kept: {error}");
                 *failed() = Some(Instant::now());
@@ -52,6 +62,9 @@ pub(crate) fn follow(wanted: Vec<(String, String)>) {
 
 /// All of ours go. It is done when this returns.
 pub(crate) fn remove() {
+    if let Err(error) = super::explorer::remove() {
+        eprintln!("[DeskLink] Explorer's menu and sidebar could not be emptied: {error}");
+    }
     let done =
         std::thread::spawn(|| folder().and_then(|folder| write(&folder, Path::new(""), &[])));
     if let Ok(Err(error)) = done.join() {

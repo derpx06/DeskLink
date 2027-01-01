@@ -7,6 +7,7 @@
 //! controller and chain statistics). Outside: `remote_desktop_portal`, `config`
 //! (the remembered grant).
 
+use super::load::Rate;
 use super::*;
 use crate::device_links::webrtc::desk_screen::{DesktopSource, Frames};
 use std::time::{Duration, Instant};
@@ -41,6 +42,12 @@ pub(crate) struct DesktopScreenCapture {
 
 /// The graphics chip here could not do [`colours_by_gpu`]: the processor does it from now on.
 static GPU_REFUSED: AtomicBool = AtomicBool::new(false);
+
+/// There is no graphics chip: Windows would have the processor play one, which takes it three times as long.
+#[cfg(windows)]
+pub(crate) fn no_graphics_chip() {
+    GPU_REFUSED.store(true, Ordering::Relaxed);
+}
 
 /// A share whose colours the graphics chip converts: what went into that, and what came out.
 #[derive(Clone, Default)]
@@ -239,7 +246,7 @@ impl DesktopScreenCapture {
         }
         let request = request.served(width, height);
         let frames = Arc::new(AtomicU64::new(0));
-        let (scale, convert, rate, filter, queue, encoder, payloader) =
+        let (scale, convert, filter, queue, encoder, payloader) =
             encoder_chain(width, height, request)?;
         let size_filter = filter.clone();
 
@@ -257,6 +264,8 @@ impl DesktopScreenCapture {
         // Scale before converting: colour conversion then runs on the small
         // frame, not the full-resolution one.
         let mut elements = vec![source];
+        // At the source: a picture that is dropped anyway is not converted before.
+        let rate = Rate::hold(&elements[0], request.fps);
         let by_gpu = capture.as_deref() == Some("d3d11screencapturesrc")
             && !GPU_REFUSED.load(Ordering::Relaxed);
         let by_gpu = by_gpu.then(|| colours_by_gpu(request.fps)).flatten();
@@ -276,8 +285,6 @@ impl DesktopScreenCapture {
         // encoded as it came and the phone showed it upside down.
         elements.extend(orientation_filter());
         elements.extend([
-            // First: a frame that is dropped anyway is not scaled and converted before.
-            rate.clone(),
             scale,
             convert,
             filter,
@@ -412,7 +419,7 @@ impl DesktopScreenCapture {
                 rate_control_stop: spawn_bitrate_controller(
                     webrtcbin,
                     &encoder,
-                    &rate,
+                    rate,
                     &size_filter,
                     request.fps,
                     chain_stats.clone(),

@@ -561,7 +561,7 @@ fn the_encoder_chain_is_tuned_for_screens() {
     gst::init().unwrap();
     let request = ScreenRequest::from_parts(Some(2400), Some(60)).served(2560, 1600);
     assert_eq!(request.fps, 30, "software VP8 above 1920 px runs at 30");
-    let (scale, convert, rate, filter, queue, encoder, payloader) =
+    let (scale, convert, filter, queue, encoder, payloader) =
         encoder_chain(2560, 1600, request).unwrap();
     assert_eq!(
         scale
@@ -578,8 +578,6 @@ fn the_encoder_chain_is_tuned_for_screens() {
         Some("lanczos")
     );
     assert!(convert.has_property("n-threads", None));
-    assert!(rate.property::<bool>("drop-only"));
-    assert_eq!(rate.property::<i32>("max-rate"), 30);
     let caps = filter.property::<gst::Caps>("caps");
     let structure = caps.structure(0).unwrap();
     assert!(

@@ -77,6 +77,8 @@ Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs crea
 [Icons]
 ; Under the name the program gives itself (Program.cs): Windows' media controls and notifications take name and icon from here.
 Name: "{autoprograms}\DeskLink"; Filename: "{app}\DeskLink.exe"; WorkingDir: "{app}"; AppUserModelID: "DeskLink.DeskLink"; Comment: "Your phone and this computer, together"
+; Once: an update does not bring back one that was deleted.
+Name: "{autodesktop}\DeskLink"; Filename: "{app}\DeskLink.exe"; WorkingDir: "{app}"; AppUserModelID: "DeskLink.DeskLink"; Comment: "Your phone and this computer, together"; Check: IsNew
 
 [Registry]
 ; DeskLink can be chosen for telephone links ("Pick an app"); it is nobody's choice until they make it.
@@ -110,6 +112,12 @@ function OpenProcess(Access: DWORD; Inherit: BOOL; Id: DWORD): THandle; external
 function WaitForSingleObject(What: THandle; Time: DWORD): DWORD; external 'WaitForSingleObject@kernel32.dll stdcall';
 function TerminateProcess(Process: THandle; Code: UINT): BOOL; external 'TerminateProcess@kernel32.dll stdcall';
 function CloseHandle(What: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
+
+{ The uninstaller is there when DeskLink was installed before. }
+function IsNew: Boolean;
+begin
+  Result := not FileExists(ExpandConstant('{app}\unins000.exe')) and not FileExists(ExpandConstant('{app}\before-update\unins000.exe'));
+end;
 
 { `/OPEN` with a silent start: a person asked for it (install.ps1), so the window opens at the end. }
 function WasAsked: Boolean;

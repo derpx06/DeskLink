@@ -330,7 +330,7 @@ pub(super) fn running(file: &Path) -> Vec<u32> {
         .collect()
 }
 
-fn process_file(pid: i32) -> Option<PathBuf> {
+pub(super) fn process_file(pid: i32) -> Option<PathBuf> {
     let process = open(pid as u32, PROCESS_QUERY_LIMITED_INFORMATION)?;
     let mut path = [0u16; 1024];
     let mut len = path.len() as u32;

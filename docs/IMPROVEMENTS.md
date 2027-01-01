@@ -165,7 +165,7 @@ the Shell1 sender gate is right and PropertiesChanged is sent only on change.
   verification for https art (most art), so it is not a simple change: it needs a resolver hook or a pinned-address GIO socket client.
 
 
-### W15. "Send to" on Windows takes a few hundred files at once
+### W15. Windows 11's short right-click menu
 
-Windows starts a program with at most 32,767 characters, so choosing more than about 300 to 400 files under "Send to" ends in
-Windows' own "The filename or extension is too long" before DeskLink is asked. Dropping them on the window has no such limit.
+DeskLink's "Send to" lines are under "Show more options" (or Shift and right-click): Windows 11 lets only signed packages into
+its short menu. The same goes for its Share window. Needs the code-signing certificate.
