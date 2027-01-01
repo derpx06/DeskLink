@@ -12,9 +12,10 @@ use openssl::pkey::PKey;
 use openssl::x509::{X509NameBuilder, X509};
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
-    RegCloseKey, RegCreateKeyExW, RegDeleteKeyValueW, RegDeleteKeyW, RegDeleteTreeW, RegGetValueW,
-    RegQueryInfoKeyW, RegSetKeyValueW, RegSetValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_ALL_ACCESS,
-    KEY_READ, REG_DWORD, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    RegCloseKey, RegCreateKeyExW, RegDeleteKeyValueW, RegDeleteKeyW, RegDeleteTreeW, RegFlushKey,
+    RegGetValueW, RegOpenKeyExW, RegQueryInfoKeyW, RegSetKeyValueW, RegSetValueExW, HKEY,
+    HKEY_LOCAL_MACHINE, KEY_ALL_ACCESS, KEY_READ, REG_DWORD, REG_SZ, RRF_RT_REG_DWORD,
+    RRF_RT_REG_SZ,
 };
 
 use super::{last_error, wide};
@@ -88,7 +89,29 @@ fn write(key: &str, access: Option<&str>, values: &[(&str, &str)]) -> Result<(),
             )));
         }
         RegCloseKey(open);
-        kept
+        kept?;
+    }
+    to_disk(key);
+    Ok(())
+}
+
+/// Windows writes changes to the disk a while later. Without power meanwhile, a phone that was just forgotten would be
+/// allowed again, and the helper would stay without what it remembers.
+fn to_disk(key: &str) {
+    let mut open: HKEY = std::ptr::null_mut();
+    // SAFETY: a NUL-terminated name and a valid out pointer; the key is closed.
+    unsafe {
+        if RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            wide(key).as_ptr(),
+            0,
+            KEY_READ,
+            &mut open,
+        ) == ERROR_SUCCESS
+        {
+            RegFlushKey(open);
+            RegCloseKey(open);
+        }
     }
 }
 
@@ -112,10 +135,10 @@ pub(super) fn forget(device: &str) {
             wide(device).as_ptr(),
         )
     };
+    to_disk(DEVICES);
 }
 
 pub(super) fn anyone() -> bool {
-    use windows_sys::Win32::System::Registry::RegOpenKeyExW;
     let (mut open, mut values): (HKEY, u32) = (std::ptr::null_mut(), 0);
     let none = std::ptr::null_mut();
     // SAFETY: valid out pointers; the key is closed.
@@ -155,6 +178,7 @@ pub(super) fn forget_all() {
         RegDeleteTreeW(HKEY_LOCAL_MACHINE, wide(ROOT).as_ptr());
         RegDeleteKeyW(HKEY_LOCAL_MACHINE, wide(r"SOFTWARE\DeskLink").as_ptr());
     }
+    to_disk("SOFTWARE");
 }
 
 /// The helper's own key, made at the first turning on.

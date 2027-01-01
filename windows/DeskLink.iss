@@ -446,7 +446,7 @@ var
   Helper: String;
   Ended: Integer;
 begin
-  if not RegKeyExists(HKLM64, 'SOFTWARE\DeskLink\Control') then Exit;
+  if not RegKeyExists(HKLM64, 'SOFTWARE\DeskLink\Control') and not DirExists(ExpandConstant('{commonpf64}\DeskLink Control')) then Exit;
   Helper := ExpandConstant('{app}\desklink-control.exe');
   { A virus scanner may have taken ours: the one that is on can take itself away too. }
   if not FileExists(Helper) then Helper := ExpandConstant('{commonpf64}\DeskLink Control\desklink-control.exe');
