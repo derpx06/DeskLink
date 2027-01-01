@@ -511,20 +511,56 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
     var matched by rememberSaveable(state.stage, state.code) { mutableStateOf(false) }
     // It scanned this device's code: there are no digits to compare, only a yes to give.
     val scanned = state.stage == PairStage.ASKED && state.code == null
-    Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
+    val codeCard: @Composable (Modifier) -> Unit = { modifier ->
+        state.code?.takeIf { state.stage != PairStage.IDLE }?.let { code ->
+            val description = stringResource(R.string.pair_code_description, code.toList().joinToString(" "))
+            Box(
+                modifier
+                    .background(t.surface, DeskLinkShape.hero)
+                    .border(1.dp, t.hairline, DeskLinkShape.hero)
+                    .padding(vertical = 36.dp)
+                    .clearAndSetSemantics { contentDescription = description },
+                contentAlignment = Alignment.Center,
+            ) {
+                // Left to right in every language: right to left showed "482 913" as "913 482", which the computer does not show.
+                // The text stops growing at 1.3x and the groups of three are whole units: at a narrow width or a large font the
+                // second group goes under the first, never a digit pair across two lines.
+                org.desklink.mobile.ui.compose.components.CappedFontScale(1.3f) {
+                    androidx.compose.foundation.layout.FlowRow(
+                        Modifier.padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        code.chunked(3).forEach { group ->
+                            Text(
+                                group, softWrap = false,
+                                style = org.desklink.mobile.ui.compose.DeskLinkType.code.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
+    // A phone on its side, a small split window: the code goes beside the question. Under it, it was below the fold, and
+    // "They match" could be pressed without the code ever having been seen.
+    val short = maxHeight < 520.dp
     org.desklink.mobile.ui.compose.Atmosphere()
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
+        Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(
             Modifier
                 .weight(1f)
-                .fillMaxWidth()
+                .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         ) {
             Spacer(Modifier.height(24.dp))
-            Box(Modifier.size(72.dp).background(t.accentContainer, DeskLinkShape.hero).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+            if (!short) Box(Modifier.size(72.dp).background(t.accentContainer, DeskLinkShape.hero).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = t.onAccentContainer, modifier = Modifier.size(36.dp))
             }
             Text(
@@ -544,38 +580,7 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
                 Text(stringResource(R.string.pair_code_with), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary, color = t.textDim)
                 Text(state.name, style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontFamily = MonoFamily), color = t.text)
             }
-            state.code?.takeIf { state.stage != PairStage.IDLE }?.let { code ->
-                val description = stringResource(R.string.pair_code_description, code.toList().joinToString(" "))
-                Box(
-                    Modifier
-                        .padding(vertical = 24.dp)
-                        .fillMaxWidth()
-                        .background(t.surface, DeskLinkShape.hero)
-                        .border(1.dp, t.hairline, DeskLinkShape.hero)
-                        .padding(vertical = 36.dp)
-                        .clearAndSetSemantics { contentDescription = description },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Left to right in every language: right to left showed "482 913" as "913 482", which the computer does not show.
-                    // The text stops growing at 1.3x and the groups of three are whole units: at a narrow width or a large font the
-                    // second group goes under the first, never a digit pair across two lines.
-                    org.desklink.mobile.ui.compose.components.CappedFontScale(1.3f) {
-                        androidx.compose.foundation.layout.FlowRow(
-                            Modifier.padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            code.chunked(3).forEach { group ->
-                                Text(
-                                    group, softWrap = false,
-                                    style = org.desklink.mobile.ui.compose.DeskLinkType.code.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            if (!short) codeCard(Modifier.padding(vertical = 24.dp).fillMaxWidth())
             when (state.stage) {
                 PairStage.ASKED -> Text(stringResource(if (scanned) R.string.show_code_approve_body else R.string.pair_code_mismatch), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, textAlign = TextAlign.Center)
                 PairStage.WAITING -> Row(Modifier.background(t.accentContainer, DeskLinkShape.stadium).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -592,6 +597,8 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
                 }
             }
             Spacer(Modifier.height(24.dp))
+        }
+        if (short) codeCard(Modifier.weight(1f).padding(end = 24.dp))
         }
         // Side by side; stacked full width (the primary on top) past a font scale of 1.3, where two
         // buttons on one row broke "Cancel" and "Request pairing" in the middle (UI-REDESIGN 2.8.13).
