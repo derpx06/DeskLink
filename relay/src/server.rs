@@ -129,7 +129,7 @@ impl Shared {
     }
 
     /// Whether the host's traffic budget for today is used up
-    /// (`turn_pause_file`, written by deploy/egress-guard).
+    /// (`turn_pause_file`, written by deploy/host-agent.sh).
     fn turn_paused(&self) -> bool {
         self.config
             .turn_pause_file

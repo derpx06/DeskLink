@@ -26,7 +26,7 @@ pub struct Config {
     /// TURN quota counters survive restarts here. `None` keeps them in memory.
     pub state_file: Option<PathBuf>,
     /// While this file exists no TURN credentials are given out: the host's
-    /// traffic budget for today is used up (deploy/egress-guard writes it).
+    /// traffic budget for today is used up (deploy/host-agent.sh writes it).
     pub turn_pause_file: Option<PathBuf>,
     pub limits: Limits,
 }

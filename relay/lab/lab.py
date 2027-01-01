@@ -269,6 +269,13 @@ def stun_direct(lab):
     """Ordinary home routers, IPv4 only: hole punching."""
     connect(lab, "direct")
 
+def stun_direct_slow(lab):
+    """The same with 200 ms between the two: the relay, nearer, must not win."""
+    for home in ("nata", "natb"):
+        sh(inside(home, "tc qdisc add dev wan root netem delay 50ms"))
+        sh(f"tc qdisc add dev w{home} root netem delay 50ms")
+    connect(lab, "direct")
+
 def one_symmetric(lab):
     """Mobile data against an ordinary router."""
     connect(lab, "turn", nata=SYM)
@@ -477,7 +484,7 @@ def released_beside_relay(lab):
     lab.ready("direct", 90, "updated, away from home, never paired again")
 
 
-CASES = [server_ports, ipv6_direct, stun_direct, one_symmetric, both_symmetric, udp_blocked, only_443,
+CASES = [server_ports, ipv6_direct, stun_direct, stun_direct_slow, one_symmetric, both_symmetric, udp_blocked, only_443,
          slow_and_lossy, connect_slow_and_lossy, limited_line, both_udp_blocked, used_up, relay_restart, turn_restart,
          network_switch, interrupted_file, coming_home, leaving_home, sleep_and_wake, quiet_direct, quiet_relayed, released_beside_relay]
 
