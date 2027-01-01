@@ -593,9 +593,14 @@ fn the_lan_ceiling_follows_the_granted_receive_buffer() {
     assert_eq!(lan_ceiling_kbps(0), 24_000);
     assert_eq!(lan_ceiling_kbps(212_992), 24_000);
     assert_eq!(lan_ceiling_kbps(BASELINE_RECEIVE_BYTES), 24_000);
-    assert_eq!(lan_ceiling_kbps(BASELINE_RECEIVE_BYTES * 3 / 2), 36_000);
-    assert_eq!(lan_ceiling_kbps(8 << 20), 40_000);
-    assert_eq!(lan_ceiling_kbps(usize::MAX / 4), 40_000);
+    // Windows says it granted whatever was asked for: its answer raises nothing.
+    let raised = |kbps| if cfg!(windows) { 24_000 } else { kbps };
+    assert_eq!(
+        lan_ceiling_kbps(BASELINE_RECEIVE_BYTES * 3 / 2),
+        raised(36_000)
+    );
+    assert_eq!(lan_ceiling_kbps(8 << 20), raised(40_000));
+    assert_eq!(lan_ceiling_kbps(usize::MAX / 4), raised(40_000));
 }
 
 /// F24: a still phone screen is five refinement frames 100 ms apart, then
