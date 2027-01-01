@@ -789,3 +789,56 @@ fn a_feature_queues_only_in_the_real_handover_window() {
         "a stalled attempt"
     );
 }
+
+/// A batch the queue dropped is told once, and only when a person did it.
+#[test]
+fn dropped_packets_are_told_once_and_only_when_a_person_sent_them() {
+    use super::webrtc_state::dropped_words;
+    use crate::device_links::packet::NetworkPacket;
+    let of = |packet_type: &str| NetworkPacket::new(packet_type);
+    let words = |dropped: &[NetworkPacket]| dropped_words("Pixel", dropped, "it was late");
+    assert_eq!(
+        words(&[of("desklink.battery"), of("desklink.lock.request")]).as_deref(),
+        Some("Something you sent to Pixel did not go: it was late. Try again.")
+    );
+    assert_eq!(
+        words(&[of("desklink.ping"), of("desklink.ping")]).as_deref(),
+        Some("2 things you sent to Pixel did not go: it was late. Try again.")
+    );
+    // Requests this program makes by itself, then the person's own.
+    let mut list = of("desklink.notification.request");
+    list.set("request", true);
+    let mut status = of("desklink.mpris.request");
+    status.set("requestNowPlaying", true);
+    assert_eq!(words(&[of("desklink.battery"), list, status]), None);
+    let mut dismiss = of("desklink.notification.request");
+    dismiss.set("cancel", "id");
+    assert!(words(&[dismiss]).is_some());
+}
+
+/// A full queue hands back the one it pushed out (the oldest), to be told.
+#[test]
+fn a_full_queue_hands_back_the_oldest() {
+    use super::webrtc_state::push_pending;
+    let manager = DeviceManager::new();
+    let binding = manager
+        .register_link("phone".to_string(), link("phone"), true)
+        .unwrap()
+        .binding;
+    let numbered = |number: usize| {
+        let mut packet = crate::device_links::packet::NetworkPacket::new("desklink.ping");
+        packet.set("number", number as i64);
+        packet
+    };
+    let limit = crate::device_links::core::device_session::PENDING_FEATURE_LIMIT;
+    manager
+        .with_session(&binding, |session| {
+            for number in 0..limit {
+                assert!(push_pending(session, Instant::now(), numbered(number)).is_none());
+            }
+            let dropped = push_pending(session, Instant::now(), numbered(limit)).unwrap();
+            assert_eq!(dropped.get_i64("number"), Some(0));
+            assert_eq!(session.pending_features.len(), limit);
+        })
+        .unwrap();
+}

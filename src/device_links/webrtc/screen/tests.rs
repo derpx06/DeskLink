@@ -4,6 +4,7 @@
 //! `peer_connection::tests`.
 
 use super::*;
+use std::time::{Duration, Instant};
 
 /// The phone's H.264 never goes to a decoder that holds each frame until the next one
 /// (`vah264dec`, measured 197 ms a frame at 5 fps) while another decoder can take it.
@@ -25,6 +26,25 @@ fn windows_capture_is_asked_for_the_viewers_frame_rate() {
     // PipeWire and the helper's pictures keep their own pace.
     assert_eq!(rate("pipewiresrc", 60), None);
     assert_eq!(rate("appsrc", 60), None);
+}
+
+#[test]
+fn a_still_screen_is_sent_until_it_is_sharp_and_then_now_and_then() {
+    let start = Instant::now();
+    let at = |frame: u64| start + Duration::from_millis(frame * 1000 / 60);
+    let mut repeats = super::desktop_capture::Repeats::default();
+    assert!(
+        (0..30).all(|frame| repeats.wants(false, at(frame))),
+        "it moves: every one"
+    );
+    let still = (30..150)
+        .filter(|frame| repeats.wants(true, at(*frame)))
+        .count();
+    assert!(
+        (18..=22).contains(&still),
+        "ten, and five a second: {still}"
+    );
+    assert!(repeats.wants(false, at(150)), "a change goes out at once");
 }
 
 #[test]

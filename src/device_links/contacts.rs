@@ -239,9 +239,8 @@ fn apply_snapshot(book: &mut Book, snapshot: BTreeMap<String, String>) -> Vec<St
     book.wanted.clear();
     let mut ask = Vec::new();
     for (uid, stamp) in snapshot {
-        let current = book.contacts.contains_key(&uid)
-            && book.stamps.get(&uid).is_some_and(|known| *known == stamp);
-        if !current {
+        // A stamp without a contact: its card showed nothing, and will not until it changes.
+        if book.stamps.get(&uid) != Some(&stamp) {
             book.wanted.insert(uid.clone(), stamp);
             ask.push(uid);
         }
@@ -264,6 +263,9 @@ fn apply_vcards(book: &mut Book, packet: &NetworkPacket) -> bool {
         let Some(stamp) = book.wanted.remove(uid) else {
             continue;
         };
+        // Answered, whatever the card holds: asked for again only once the phone's stamp changes.
+        book.stamps.insert(uid.to_string(), stamp);
+        changed = true;
         let Some(card) = packet
             .get_str(uid)
             .filter(|card| card.len() <= MAX_VCARD_BYTES)
@@ -284,8 +286,6 @@ fn apply_vcards(book: &mut Book, packet: &NetworkPacket) -> bool {
         }
         photos = photos - replaced + contact.photo.as_ref().map_or(0, String::len);
         book.contacts.insert(uid.to_string(), contact);
-        book.stamps.insert(uid.to_string(), stamp);
-        changed = true;
     }
     changed
 }
@@ -1188,6 +1188,26 @@ X-UNKNOWN:ignored\r\nREV:2026-10-01T10:00:00Z\r\nEND:VCARD\r\n";
         // Nothing changed: nothing asked.
         let (same, _) = parse_snapshot(&snapshot(&[("b", "2"), ("c", "1")], true)).unwrap();
         assert!(apply_snapshot(&mut book, same).is_empty());
+    }
+
+    /// A contact with no name and no number, or no card at all, is not asked
+    /// for on every connection: only once it changes.
+    #[test]
+    fn a_card_that_shows_nothing_is_asked_for_once() {
+        let mut book = Book::default();
+        let stamps = |stamp| {
+            parse_snapshot(&snapshot(&[("a", stamp), ("b", "1")], true))
+                .unwrap()
+                .0
+        };
+        assert_eq!(apply_snapshot(&mut book, stamps("1")), vec!["a", "b"]);
+        let mut reply = NetworkPacket::new("desklink.contacts.response_vcards");
+        reply.set("uids", vec!["a".to_string(), "b".to_string()]);
+        reply.set("a", "");
+        assert!(apply_vcards(&mut book, &reply), "saved");
+        assert!(book.contacts.is_empty());
+        assert!(apply_snapshot(&mut book, stamps("1")).is_empty());
+        assert_eq!(apply_snapshot(&mut book, stamps("2")), vec!["a"]);
     }
 
     #[test]

@@ -55,6 +55,12 @@ pub(super) fn finish_secure_link(
     {
         return Err("Secure identity changed during handshake".to_string());
     }
+    // A port that was dialled is proven; else what it says inside TLS counts.
+    let listen_port = if dialed_by_us {
+        listen_port
+    } else {
+        super::discovery::claimed_port(&secure_packet).or(listen_port)
+    };
     // TLS and the secure identity are done in time.
     drop(deadline);
 
@@ -181,7 +187,7 @@ pub(super) fn finish_secure_link(
         // and the app stopped for good.
         let trusted = super::trusted_ids(&config);
         if let (Ok(ip), Some(trusted)) = (address.parse(), trusted) {
-            super::discovery::persist_paired_endpoint(&secure_info.id, ip, trusted);
+            super::discovery::persist_paired_endpoint(&secure_info.id, ip, Some(trusted));
         }
     }
     if !paired {
@@ -189,7 +195,7 @@ pub(super) fn finish_secure_link(
         // address: the phone was reset or reinstalled (said, not redialled).
         super::pairing_commands::note_reinstalled(&sessions, &devices, &secure_info, &address);
     }
-    upsert_device(&devices, &secure_info, address, paired);
+    upsert_device(&devices, &secure_info, address.clone(), paired);
     super::state::note_app_version(&devices, &secure_info);
 
     // A relay link is standby capacity: a working LAN socket always replaces
@@ -206,6 +212,8 @@ pub(super) fn finish_secure_link(
                     initial_info.id
                 )
             })?;
+    // Before its reader starts: the first packet may already pair it.
+    super::discovery::note_link(&secure_info, &address, listen_port);
     attach_bootstrap_link(
         &initial_info.id,
         link,
@@ -712,6 +720,7 @@ pub(crate) fn promote_qr_link(
     reply.set("pair", true);
     let _ = link.send_packet(&reply);
     let info = link.info.clone();
+    super::discovery::note_link(&info, &address, None);
     upsert_device(&context.devices, &info, address, true);
     super::state::note_app_version(&context.devices, &info);
     attach_bootstrap_link(

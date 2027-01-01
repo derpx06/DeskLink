@@ -222,6 +222,7 @@ impl PairingContext {
             return false;
         }
         clear_owed_not_paired(device_id);
+        super::discovery::remember_paired_link(device_id);
         crate::device_links::connection_log::record(
             device_id,
             crate::device_links::connection_log::ConnectionEvent::Paired,
@@ -479,6 +480,7 @@ pub(super) fn note_proven_pairing(device_id: &str) {
         proven.insert(device_id.to_string());
     }
     clear_owed_not_paired(device_id);
+    super::discovery::remember_paired_link(device_id);
 }
 
 /// How long, and how many times, an unpair that could not be delivered is

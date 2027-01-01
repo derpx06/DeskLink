@@ -375,6 +375,13 @@ pub(crate) fn register_picture_sink() {
 /// The element that shows the phone's picture.
 pub(crate) const PICTURE_SINK: &str = "gtk4paintablesink";
 
+pub(crate) struct OnTime;
+
+/// Held while a screen is shown or shared: timers are exact here anyway (Windows needs to be asked).
+pub(crate) fn on_time() -> OnTime {
+    OnTime
+}
+
 /// Opens the screen `opening` asks for, asking the person at this computer first where nothing remembers their answer.
 pub(crate) fn open_screen(opening: &Opening) -> Result<Opened, String> {
     let Opening {
@@ -550,9 +557,9 @@ pub(crate) fn desktop_share_selftest(device_id: &str) -> Result<String, String> 
     let chain = [
         capture,
         system_memory,
+        rate,
         scale,
         convert,
-        rate,
         filter,
         queue,
         encoder,

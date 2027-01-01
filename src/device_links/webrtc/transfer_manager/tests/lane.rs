@@ -462,6 +462,50 @@ fn a_pause_ends_a_lane_being_agreed_and_a_finished_send_is_left_alone() {
     rig.a().cancel_transfer(&id, code::USER).unwrap();
 }
 
+/// Every block of a file is verified but no acknowledgement arrives, and the
+/// lane is given up as stalled. `heard`: the receiver's word on where it is
+/// arrives. Returns the frames sent again over the data channel.
+fn finish_after_a_silent_lane(label: &str, heard: bool) -> usize {
+    let env = Env::new(Duration::ZERO);
+    let mut tun = fast();
+    tun.lane_retry = Duration::from_secs(600);
+    let rig = env.rig(label, tun);
+    let sender = rig.ab.clone();
+    *rig.ba.control_hook.lock().unwrap() = Some(Box::new(move |control| {
+        let gave_up = || {
+            let kind = |control: &FileControl| control.lane.as_ref()?.kind.clone();
+            (sender.sent(FileAction::Lane).iter()).any(|c| kind(c).as_deref() == Some("webrtc"))
+        };
+        match control.action {
+            FileAction::BlockAck if !gave_up() => Fate::Drop,
+            FileAction::BlockNack if !heard => Fate::Drop,
+            _ => Fate::Deliver,
+        }
+    }));
+    // All of it fits the unacknowledged window.
+    let bytes = payload(8 * MIB, 62);
+    let source = rig.source("tail.bin", &bytes);
+    rig.a().start_send(&source).unwrap();
+    let got = rig.received();
+    assert_eq!(fs::read(&got.path).unwrap(), bytes);
+    rig.sent_ok();
+    rig.ab.frames.load(Ordering::SeqCst)
+}
+
+/// The receiver acknowledges again what it already has: without that the
+/// sender waited for ever at the end of the file.
+#[test]
+fn a_lane_lost_after_the_last_block_was_verified_still_finishes() {
+    assert!(finish_after_a_silent_lane("lane-tail", false) > 0);
+}
+
+/// The receiver's position is believed past what was acknowledged: nothing it
+/// verified is sent again.
+#[test]
+fn a_position_past_what_was_acknowledged_is_where_the_sender_carries_on() {
+    assert_eq!(finish_after_a_silent_lane("lane-position", true), 0);
+}
+
 /// The acknowledgements of the first five blocks never arrive, then the
 /// lane drops: the receiver verified five, the sender saw none. The
 /// data channel takes over from the receiver's five, not the sender's none.

@@ -1007,7 +1007,12 @@ pub(super) fn plain_io(action: &str, error: &std::io::Error) -> String {
             format!("There is no room to {action}. Free some space and try again.")
         }
         ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
-            format!("DeskLink is not allowed to {action} in the downloads folder.")
+            let hint = if cfg!(windows) {
+                " Windows may be protecting it: in Windows Security, allow DeskLink under Ransomware protection."
+            } else {
+                ""
+            };
+            format!("DeskLink is not allowed to {action} in the downloads folder.{hint}")
         }
         _ => format!("Could not {action}: {error}"),
     }

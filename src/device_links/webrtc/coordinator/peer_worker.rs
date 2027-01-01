@@ -30,6 +30,7 @@ pub(super) fn install_responder(
     let refused = |error| start_refused(&devices, remote_device_id, error);
     let transfer_manager = new_transfer_manager(&config).map_err(refused)?;
     let (sender, receiver) = mpsc::channel();
+    let waker = sender.clone();
     let peer = create_peer(
         false,
         sender,
@@ -64,6 +65,7 @@ pub(super) fn install_responder(
         attempt_id.clone(),
         wire.clone(),
         receiver,
+        waker,
         Arc::clone(&sessions),
         config,
         devices,
@@ -83,6 +85,7 @@ pub(super) fn spawn_event_worker(
     attempt_id: String,
     wire: WebRtcWireBinding,
     receiver: Receiver<PeerEvent>,
+    waker: mpsc::Sender<PeerEvent>,
     sessions: Arc<DeviceManager>,
     config: Arc<Mutex<Config>>,
     devices: Arc<Mutex<HashMap<String, DeviceView>>>,
@@ -98,6 +101,8 @@ pub(super) fn spawn_event_worker(
         attempt_id: attempt_id.clone(),
         sessions: Arc::clone(&sessions),
     };
+    // The guard forgets it again.
+    set_waker(&binding.device_id, &attempt_id, waker);
     let body = move || {
         let mut disconnected_since: Option<std::time::Instant> = None;
         let mut next_remote_heartbeat =
@@ -114,12 +119,16 @@ pub(super) fn spawn_event_worker(
         let mut ready_at: Option<std::time::Instant> = None;
         // File and terminal messages are handled on their own thread, in
         // order, so a heavy one never holds up the liveness clocks and the
-        // control traffic this worker serves.
-        let lane = match spawn_work_lane() {
-            Ok(lane) => lane,
+        // control traffic this worker serves. Input has a lane of its own, one
+        // for both its channels (their order holds): a key never waits behind
+        // a slow event. Both lanes end with this worker, and what is still
+        // queued then is refused: its attempt is no longer the active one.
+        let lanes = spawn_work_lane().and_then(|lane| Ok((lane, spawn_work_lane()?)));
+        let (lane, input_lane) = match lanes {
+            Ok(lanes) => lanes,
             Err(error) => {
-                // Without its lane the peer would drop every file and
-                // terminal message while reading as connected: torn down,
+                // Without its lanes the peer would drop every file, terminal
+                // and input message while reading as connected: torn down,
                 // so the ladder (and the guard) take over.
                 eprintln!("[DeskLink] {error}");
                 transfer_manager.detach();
@@ -158,13 +167,22 @@ pub(super) fn spawn_event_worker(
                 next_remote_heartbeat =
                     std::time::Instant::now() + remote_session::HEARTBEAT_INTERVAL;
             }
-            if matches!(
+            let inbound = matches!(
                 event,
                 Some(PeerEvent::Envelope { .. } | PeerEvent::Binary { .. })
-            ) {
+            );
+            if inbound {
                 last_inbound = std::time::Instant::now();
                 note_data_inbound(&binding.device_id);
                 crate::device_links::daemon::state::clear_quiet(&devices, &binding.device_id);
+            }
+            if let Some(PeerEvent::Envelope { channel, bytes, .. }) = &event {
+                // An error is told where the message itself is refused, below.
+                if early_feature(&binding, &attempt_id, &wire, *channel, bytes, &sessions)
+                    .unwrap_or(false)
+                {
+                    finish_feature_ready(&binding, &sessions, &devices, &transfer_manager);
+                }
             }
             let ready = sessions
                 .webrtc_features_ready(&binding, &attempt_id)
@@ -173,6 +191,13 @@ pub(super) fn spawn_event_worker(
                 // Start the silence budget at the moment features go live.
                 last_inbound = std::time::Instant::now();
                 note_data_inbound(&binding.device_id);
+            }
+            // What waited behind a quiet spell goes now, not at the daemon's next tick.
+            if inbound && ready && sessions.has_pending_features(&binding).unwrap_or(false) {
+                let (binding, sessions) = (binding.clone(), Arc::clone(&sessions));
+                let _ = lane.send(Box::new(move || {
+                    flush_pending_features(&binding, &sessions)
+                }));
             }
             if ready && !was_ready {
                 clear_leaving(&binding.device_id);
@@ -401,10 +426,20 @@ pub(super) fn spawn_event_worker(
                         );
                     }
                     PeerEvent::Envelope {
-                        channel: channel @ (WebRtcChannel::FileControl | WebRtcChannel::Terminal),
+                        channel:
+                            channel @ (WebRtcChannel::FileControl
+                            | WebRtcChannel::Terminal
+                            | WebRtcChannel::InputReliable
+                            | WebRtcChannel::InputRealtime),
                         bytes,
                         credit,
                     } => {
+                        let lane = match channel {
+                            WebRtcChannel::InputReliable | WebRtcChannel::InputRealtime => {
+                                &input_lane
+                            }
+                            _ => &lane,
+                        };
                         let job: WorkJob = {
                             let (binding, attempt_id, wire) =
                                 (binding.clone(), attempt_id.clone(), wire.clone());
@@ -611,6 +646,22 @@ pub(super) fn spawn_event_worker(
                         }
                     }
                     PeerEvent::ChannelOpened(_) => {}
+                    // A message of an ordered channel is gone, so the two sides
+                    // no longer agree: a new peer starts from fresh snapshots.
+                    PeerEvent::Overflowed(channel) => {
+                        rebuild_peer(
+                            &binding,
+                            &attempt_id,
+                            format!("Too much waiting on {}", channel.label()),
+                            &sessions,
+                            &config,
+                            &devices,
+                            &events,
+                        );
+                        break;
+                    }
+                    // Only ends the wait: what was asked for is done above.
+                    PeerEvent::Wake => {}
                     PeerEvent::Closed => break,
                 }
             }
@@ -691,7 +742,6 @@ pub(super) fn reset_device_webrtc_state(device_id: &str) {
     // A lost or replaced peer ends every sound session (the phone asks
     // again on its next link).
     crate::device_links::webrtc::audio_session::end_all_dropped(device_id);
-    crate::device_links::webrtc::capture::end(device_id);
     // What the phone said it had belongs to the connection that ended.
     crate::device_links::sync::forget_connection(device_id);
     // The session state must not outlive its peer: a stale `Controlling`
@@ -736,6 +786,7 @@ pub(super) struct PeerWorkerGuard {
 
 impl Drop for PeerWorkerGuard {
     fn drop(&mut self) {
+        forget_waker(&self.binding.device_id, &self.attempt_id);
         // The teardown below is keyed by device, not attempt. When a fresh
         // offer has already installed a newer peer, running it would tear down
         // that peer's screen share, remote session and transfers — so a

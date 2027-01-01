@@ -335,6 +335,38 @@ pub(crate) fn probe_asap(device_id: &str) {
     if let Ok(mut asked) = probe_asap_set().lock() {
         asked.insert(device_id.to_string());
     }
+    // The worker sleeps up to 500 ms: a click must not wait that out.
+    if let Ok(wakers) = wakers().lock() {
+        if let Some((_, worker)) = wakers.get(device_id) {
+            let _ = worker.send(PeerEvent::Wake);
+        }
+    }
+}
+
+type Wakers = std::collections::HashMap<String, (String, mpsc::Sender<PeerEvent>)>;
+
+/// Each device's running event worker: its attempt, and where to wake it.
+fn wakers() -> &'static Mutex<Wakers> {
+    static WAKERS: std::sync::OnceLock<Mutex<Wakers>> = std::sync::OnceLock::new();
+    WAKERS.get_or_init(Default::default)
+}
+
+pub(super) fn set_waker(device_id: &str, attempt_id: &str, worker: mpsc::Sender<PeerEvent>) {
+    if let Ok(mut wakers) = wakers().lock() {
+        wakers.insert(device_id.to_string(), (attempt_id.to_string(), worker));
+    }
+}
+
+/// The worker of `attempt_id` ended; a newer attempt's waker stays.
+pub(super) fn forget_waker(device_id: &str, attempt_id: &str) {
+    if let Ok(mut wakers) = wakers().lock() {
+        if wakers
+            .get(device_id)
+            .is_some_and(|(of, _)| of == attempt_id)
+        {
+            wakers.remove(device_id);
+        }
+    }
 }
 
 fn probe_asap_set() -> &'static Mutex<std::collections::HashSet<String>> {
@@ -519,7 +551,7 @@ pub(crate) fn await_proof(
     probe_asap(device_id);
     let started = std::time::Instant::now();
     while started.elapsed() < wait {
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::thread::sleep(std::time::Duration::from_millis(10));
         if fresh(silence()) {
             return true;
         }

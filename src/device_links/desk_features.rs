@@ -879,9 +879,10 @@ fn tell_button(reason: &str, device_id: &str, refusal: Refusal) {
 /// A phone whose screen is off is frozen by its OS and only inbound TCP thaws
 /// it, so the offer (which rides the data channel) would wait for the next
 /// 10 s LAN heartbeat: one goes now (UNLOCK-3). LAN carries no feature packet;
-/// this is the same bare heartbeat the tick sends.
+/// this is the same bare heartbeat the tick sends. For what a person did, never
+/// for background sends (they would keep the phone awake), and once a second.
 pub(crate) fn thaw_dozing_phone(device_id: &str) {
-    if !super::webrtc::coordinator::is_dozing(device_id) {
+    if !thaw_due(device_id) {
         return;
     }
     if let Some(binding) = DAEMON
@@ -892,6 +893,11 @@ pub(crate) fn thaw_dozing_phone(device_id: &str) {
             .link
             .send_packet(&NetworkPacket::new(super::packet::PACKET_TYPE_HEARTBEAT));
     }
+}
+
+fn thaw_due(device_id: &str) -> bool {
+    static THAWS: super::limits::Buckets = super::limits::Buckets::new(1, Duration::from_secs(1));
+    super::webrtc::coordinator::is_dozing(device_id) && THAWS.allow(device_id)
 }
 
 /// `desklink.unlock.request` from the phone: `{ask: true}` asks for a nonce.
@@ -1810,5 +1816,19 @@ mod tests {
         assert_eq!(packet.packet_type, "desklink.handoff");
         assert_eq!(packet.get_str("sessionId"), Some("t1"));
         assert_eq!(packet.get_str("path"), Some("~/api"));
+    }
+
+    /// One thaw a second for a dozing phone, none for one that is awake.
+    #[test]
+    fn a_dozing_phone_is_thawed_at_most_once_a_second() {
+        use crate::device_links::webrtc::coordinator::{forget_liveness, note_heartbeat};
+        let device = "thaw-phone";
+        assert!(!thaw_due(device), "awake");
+        let mut heartbeat = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_HEARTBEAT);
+        heartbeat.set("dozing", true);
+        note_heartbeat(device, &heartbeat);
+        assert!(thaw_due(device));
+        assert!(!thaw_due(device), "the second in a row waits");
+        forget_liveness(device);
     }
 }

@@ -202,6 +202,10 @@ pub(crate) const MAX_LAN_KBPS: i64 = 40_000;
 /// The LAN bitrate ceiling a receive buffer of `granted` bytes can take: 24 Mbps at the stock grant,
 /// proportionally more above it, never less than 24 and never more than 40.
 pub(crate) fn lan_ceiling_kbps(granted: usize) -> i64 {
+    // Windows says it granted whatever was asked for, so the number says nothing there.
+    if cfg!(windows) {
+        return BASELINE_LAN_KBPS;
+    }
     let scaled =
         (granted as u128 * BASELINE_LAN_KBPS as u128 / BASELINE_RECEIVE_BYTES as u128) as i64;
     scaled.clamp(BASELINE_LAN_KBPS, MAX_LAN_KBPS)
@@ -233,6 +237,8 @@ pub(super) fn widen_receive_buffer(webrtcbin: &gst::Element, port: u16) -> Optio
         .iter()
         .filter_map(|fd| {
             let socket = socket2::SockRef::from(fd);
+            // A picture leaves in a burst (`screen::pace`): Windows gives a socket 64 KB to send from.
+            let _ = socket.set_send_buffer_size(1 << 20);
             socket.set_recv_buffer_size(ICE_RECEIVE_BUFFER_BYTES).ok()?;
             socket.recv_buffer_size().ok()
         })

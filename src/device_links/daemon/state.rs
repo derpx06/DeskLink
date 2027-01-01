@@ -307,7 +307,7 @@ pub(crate) fn reconcile_connection_status(
     for work in after {
         match work {
             AfterLock::Ready(id, ready) => connection_log::note_ready(&id, ready),
-            AfterLock::ReleaseMedia(id) => crate::device_links::calls::hold_media(&id, false),
+            AfterLock::ReleaseMedia(id) => crate::device_links::calls::phone_lost(&id),
             AfterLock::ForgetActivity(id) => {
                 crate::device_links::sync::forget_feature(&id, "activity")
             }

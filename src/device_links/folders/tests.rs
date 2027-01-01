@@ -1394,6 +1394,44 @@ fn one_transfer_is_in_flight_per_direction_and_the_rest_wait() {
     let _ = fs::remove_dir_all(&base);
 }
 
+/// A request the phone lost held the only slot, and the Bucket said
+/// "Syncing" for good.
+#[test]
+fn a_request_nobody_answered_is_asked_again_after_the_others() {
+    let (base, _root, mut worker) = scratch_bucket("bucket-unanswered");
+    worker.pairs[0].to_request = ["lost".to_string(), "next".to_string()].into();
+    worker.request_more(0);
+    let asked = worker.pairs[0].asked_at.unwrap();
+    let late = asked + ASK_AGAIN;
+    let live = &mut worker.pairs[0];
+    assert_eq!(live.outstanding, ["lost"]);
+    assert!(!live.unanswered(asked + ASK_AGAIN / 2), "give it time");
+    assert!(live.unanswered(late));
+    // Arriving, however slowly: left alone.
+    let row = |device: &str, incoming| crate::device_links::webrtc::transfer_board::TransferRow {
+        id: "t".into(),
+        device_id: device.into(),
+        name: "lost".into(),
+        incoming,
+        done: 1,
+        total: 2,
+        preparing: false,
+        paused: true,
+    };
+    assert!(!live.ask_later(late, &[row("phone-b", true)]));
+    assert_eq!(live.outstanding, ["lost"]);
+    assert!(!live.unanswered(late), "counted from when it was seen");
+    // Another phone's, or one going out, is not it.
+    let later = late + ASK_AGAIN;
+    assert!(live.unanswered(later));
+    assert!(live.ask_later(later, &[row("phone-c", true), row("phone-b", false)]));
+    assert!(live.outstanding.is_empty());
+    assert_eq!(live.to_request, ["next", "lost"]);
+    worker.request_more(0);
+    assert_eq!(worker.pairs[0].outstanding, ["next"]);
+    let _ = fs::remove_dir_all(&base);
+}
+
 #[test]
 fn a_file_still_being_written_waits_until_it_has_held_for_two_seconds() {
     let now = 10_000_000i64;

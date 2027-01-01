@@ -28,6 +28,8 @@ pub(super) struct ScreenStreamInner {
     shown: Arc<AtomicU64>,
     /// When the last decoded frame entered the sink (`DESKLINK_DEBUG` only).
     last_frame: Mutex<Option<std::time::Instant>>,
+    /// Exact timers while a picture is shown: lost packets are asked for again on them.
+    _on_time: Box<dyn std::any::Any + Send + Sync>,
 }
 
 impl ScreenStreamInner {
@@ -456,7 +458,21 @@ thread_local! {
         const { std::cell::Cell::new("fakesink") };
 }
 
+/// Where a display sink shows every picture it is given, one per refresh (Windows), the pictures that came in a burst after
+/// a gap in the Wi-Fi were played one by one, and the view stayed that far behind. This keeps only the newest. After the
+/// decoder nothing depends on a picture left out. GTK's sink does this itself.
+pub(super) fn newest_only() -> Result<gst::Element, String> {
+    gst::ElementFactory::make("queue")
+        .property("max-size-buffers", 1u32)
+        .property("max-size-bytes", 0u32)
+        .property("max-size-time", 0u64)
+        .property_from_str("leaky", "downstream")
+        .build()
+        .map_err(|error| format!("DeskLink screen display is unavailable: {error}"))
+}
+
 fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<ScreenStream, String> {
+    super::whole_pictures::offer();
     let decode = gst::ElementFactory::make("decodebin")
         .build()
         .map_err(|error| format!("DeskLink screen decoding is unavailable: {error}"))?;
@@ -484,8 +500,20 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
     #[cfg(target_os = "macos")]
     crate::device_links::webrtc::desk_screen::set_up_picture(&sink);
 
+    let newest = if cfg!(windows) {
+        Some(newest_only()?)
+    } else {
+        None
+    };
+    // In the order a picture passes them.
+    let elements: Vec<gst::Element> = [Some(decode.clone()), newest.clone()]
+        .into_iter()
+        .flatten()
+        .chain([convert.clone(), sink.clone()])
+        .collect();
+
     pipeline
-        .add_many([&decode, &convert, &sink])
+        .add_many(&elements)
         .map_err(|error| format!("Could not build the DeskLink screen pipeline: {error}"))?;
 
     // Everything after `add_many` is fallible, and the elements now belong to
@@ -494,7 +522,7 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
     // failing stream leaked a whole decode chain each time. The work is done in
     // a closure so there is exactly one cleanup path.
     let build = || -> Result<(), String> {
-        for element in [&convert, &sink] {
+        for element in &elements[1..] {
             element
                 .sync_state_with_parent()
                 .map_err(|error| format!("Could not start the DeskLink screen sink: {error}"))?;
@@ -538,6 +566,8 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
             if element.has_property("automatic-request-sync-points", None) {
                 set_if_present(element, "automatic-request-sync-points", "true");
                 set_if_present(element, "discard-corrupted-frames", "true");
+                // A phone's pictures come in the order they are shown: none waits to be put in order.
+                set_if_present(element, "compliance", "flexible");
                 set_if_present(element, "min-force-key-unit-interval", "500000000");
                 // libav: never show a corrupt frame, and decode with slice
                 // threads (frame threads buffer several frames of latency).
@@ -552,6 +582,7 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
         // `DESKLINK_SCREEN_COPY=1` forces the converting path.
         let libwebrtc = libwebrtc_origin(pad);
         let (convert_for_decode, sink_for_decode) = (convert.clone(), sink.clone());
+        let newest = newest.clone();
         decode.connect_pad_added(move |bin, decoded| {
             // Before linking: the decoder's caps are sent on the link. The
             // decoder exists by now (its output is what this pad carries).
@@ -572,22 +603,20 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
                 gst::PadProbeReturn::Ok
             });
             let direct = zero_copy_wanted(bin);
-            let linked = if direct {
-                sink_for_decode
-                    .static_pad("sink")
-                    .ok_or_else(|| "no sink pad".to_string())
-                    .and_then(|target| decoded.link(&target).map_err(|error| error.to_string()))
-            } else {
-                convert_for_decode
-                    .link(&sink_for_decode)
-                    .map_err(|error| error.to_string())
-                    .and_then(|()| {
-                        let target = convert_for_decode
-                            .static_pad("sink")
-                            .ok_or_else(|| "no convert pad".to_string())?;
-                        decoded.link(&target).map_err(|error| error.to_string())
-                    })
-            };
+            let rest = [
+                newest.as_ref(),
+                (!direct).then_some(&convert_for_decode),
+                Some(&sink_for_decode),
+            ];
+            let rest: Vec<&gst::Element> = rest.into_iter().flatten().collect();
+            let linked = gst::Element::link_many(&rest)
+                .map_err(|error| error.to_string())
+                .and_then(|()| {
+                    let target = rest[0]
+                        .static_pad("sink")
+                        .ok_or_else(|| "nothing to show it".to_string())?;
+                    decoded.link(&target).map_err(|error| error.to_string())
+                });
             match linked {
                 Ok(_) => debug_log!(
                     "[DeskLink] Phone screen decoded {}",
@@ -616,10 +645,10 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
     };
 
     if let Err(error) = build() {
-        for element in [&decode, &convert, &sink] {
+        for element in &elements {
             let _ = element.set_state(gst::State::Null);
         }
-        let _ = pipeline.remove_many([&decode, &convert, &sink]);
+        let _ = pipeline.remove_many(&elements);
         return Err(error);
     }
 
@@ -634,7 +663,8 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
     let inner = Arc::new(ScreenStreamInner {
         pipeline: pipeline.clone(),
         source_pad: pad.clone(),
-        elements: vec![decode, convert, sink.clone()],
+        elements,
+        _on_time: Box::new(crate::device_links::webrtc::desk_screen::on_time()),
         sink,
         stopped: AtomicBool::new(false),
         shown,

@@ -599,7 +599,6 @@ fn watch(
                             !ime.is_empty(),
                             &mut reported,
                             &mut keyboard,
-                            &mut keyboard,
                         );
                     } else {
                         retry = Some((sender, path, tries, at));

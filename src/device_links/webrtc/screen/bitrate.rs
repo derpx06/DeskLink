@@ -360,7 +360,7 @@ pub(super) fn spawn_bitrate_controller(
                 for reading in 0..5 {
                     std::thread::sleep(EVERY);
                     if tick == 0 && reading == 0 && on_lan.load(Ordering::Relaxed) {
-                        line = Line::new(seeded_start_bitrate(START_BITRATE, true));
+                        line = Line::on_lan(seeded_start_bitrate(START_BITRATE, true));
                         pace.set(line.send_at());
                     }
                     let (Some(webrtcbin), Some(_)) = (webrtcbin.upgrade(), encoder.upgrade())

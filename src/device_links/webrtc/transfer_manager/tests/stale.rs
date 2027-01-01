@@ -134,6 +134,32 @@ fn a_failover_below_the_receivers_verified_blocks_keeps_them_and_says_where_it_i
     );
 }
 
+/// The data channel's first frames can overtake the message that says the lane
+/// failed: the stream they started goes on, it is not begun again under them.
+#[test]
+fn frames_that_overtake_the_lane_switch_are_not_broken_off_by_it() {
+    let (hand, file, _blocks) = hand_part_way("lane-overtaken");
+    let again = block_frames(STALE_ID, 1, &file, 2, false);
+    for frame in &again[..5] {
+        hand.manager.on_frame(frame.clone());
+    }
+    let mut switch = FileControl::new(
+        &wire_of("alpha", "beta"),
+        FileAction::Lane,
+        STALE_ID,
+        "token0",
+    );
+    switch.lane =
+        Some(crate::device_links::webrtc::file_protocol::LaneField::switch("webrtc", 2, 1));
+    hand.send(switch);
+    for frame in &again[5..] {
+        hand.manager.on_frame(frame.clone());
+    }
+    hand.settle();
+    assert!(hand.reply(FileAction::Error).is_none());
+    assert_eq!(verified_of(&hand), Some(3));
+}
+
 /// The receiver's word about a lane: a look at a lane changes nothing; a lane
 /// that opened is the one that can end it; a late word about another does not.
 #[test]

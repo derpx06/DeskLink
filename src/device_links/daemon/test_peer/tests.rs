@@ -1165,6 +1165,24 @@ fn paired_pair(net: &Arc<TestNetwork>) -> (TestPeer, TestPeer) {
     (desktop, phone)
 }
 
+/// A first pairing leaves the desk able to redial the phone where the link
+/// that paired it came from.
+#[test]
+fn a_pairing_accepted_at_the_desk_is_redialled_at_its_links_address() {
+    use super::super::discovery::{note_link, test_due};
+    let net = TestNetwork::new();
+    let (mut desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
+    let id = desktop.peer_id();
+    note_link(&desktop.binding.link.info, "10.4.0.9", None);
+    ask(&net, &mut phone, &mut desktop);
+    assert!(test_due(&id).is_empty(), "only asked so far");
+    desktop.accept();
+    assert_eq!(
+        test_due(&id),
+        ["10.4.0.9".parse::<std::net::IpAddr>().unwrap()]
+    );
+}
+
 /// The phone unpairs: the desk drops the record on the same link.
 #[test]
 fn a_peers_unpair_drops_the_pairing() {

@@ -31,6 +31,8 @@ pub(super) struct Live {
     pub(super) on_phone: bool,
     /// Asked of the other side, not yet arrived.
     pub(super) outstanding: VecDeque<String>,
+    /// When `outstanding` was last asked for, or last seen arriving.
+    pub(super) asked_at: Option<Instant>,
     /// Waiting to be asked (beyond [`MAX_OUTSTANDING`]).
     pub(super) to_request: VecDeque<String>,
     /// The user confirmed an empty folder is meant: the next scan applies.
@@ -177,6 +179,35 @@ pub(super) fn worker_nap(pairs: &[Live], ready: &HashSet<String>) -> Duration {
 }
 
 impl Live {
+    /// What was asked for has been silent for [`ASK_AGAIN`].
+    pub(super) fn unanswered(&self, now: Instant) -> bool {
+        !self.outstanding.is_empty()
+            && self
+                .asked_at
+                .is_some_and(|at| now.saturating_duration_since(at) >= ASK_AGAIN)
+    }
+
+    /// An unanswered request goes behind the others, to be asked again; one
+    /// that is arriving (`rows`: the transfers now, paused ones too) is left
+    /// alone. True when a slot came free.
+    pub(super) fn ask_later(
+        &mut self,
+        now: Instant,
+        rows: &[crate::device_links::webrtc::transfer_board::TransferRow],
+    ) -> bool {
+        self.asked_at = Some(now);
+        let device = &self.pair.device;
+        let (arriving, silent): (VecDeque<String>, VecDeque<String>) =
+            self.outstanding.drain(..).partition(|path| {
+                rows.iter()
+                    .any(|row| row.incoming && row.device_id == *device && row.name == *path)
+            });
+        self.outstanding = arriving;
+        let freed = !silent.is_empty();
+        self.to_request.extend(silent);
+        freed
+    }
+
     pub(super) fn new(pair: Pair, book: Book) -> Self {
         Self {
             pair,
@@ -189,6 +220,7 @@ impl Live {
             incoming: BTreeMap::new(),
             on_phone: true,
             outstanding: VecDeque::new(),
+            asked_at: None,
             to_request: VecDeque::new(),
             allow_empty: false,
             root_stamp: None,
@@ -649,6 +681,16 @@ impl Worker {
                 self.request_more(index);
             }
         }
+        // A request the phone never answered would hold the only slot for good.
+        let now = Instant::now();
+        for index in 0..self.pairs.len() {
+            if self.pairs[index].unanswered(now) {
+                let rows = crate::device_links::webrtc::transfer_board::synced_rows();
+                if self.pairs[index].ask_later(now, &rows) {
+                    self.request_more(index);
+                }
+            }
+        }
         // A limit the person changed reaches the phones that are connected.
         let limit = space::limit();
         if TOLD_LIMIT.swap(limit, std::sync::atomic::Ordering::Relaxed) != limit {
@@ -833,6 +875,9 @@ pub(super) fn offload(lane: &'static OnceLock<SyncSender<Job>>, name: &str, job:
     }
 }
 
+/// A file asked for and not heard of for this long is asked for again (the
+/// phone waits as long: `FetchTracker.SILENT_MS`).
+pub(super) const ASK_AGAIN: Duration = Duration::from_secs(120);
 /// A send that never showed on the board lapses after this.
 pub(super) const FLIGHT_LAPSES: Duration = Duration::from_secs(1800);
 

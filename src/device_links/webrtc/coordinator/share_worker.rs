@@ -1128,6 +1128,10 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
                 break;
             }
         }
+        // From here the device's input goes to the helper, so what is still held by us would never be let go.
+        if !held_inputs.is_empty() && by_helper() {
+            release_held_portal_inputs(&**portal, &mut held_inputs);
+        }
         let now_seen = see();
         if now_seen != seen {
             // Between the ordinary desktop and no helper nothing changes for the picture.

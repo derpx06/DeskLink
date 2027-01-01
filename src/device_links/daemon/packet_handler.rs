@@ -433,13 +433,9 @@ pub(super) fn apply_lan_packet(
             return;
         }
     };
-    if let Err(error) = SharedPacketDispatcher::authorize(
-        PacketSource::LanBootstrap,
-        &binding,
-        &sessions,
-        &local_info,
-        &packet,
-    ) {
+    if let Err(error) =
+        SharedPacketDispatcher::authorize(PacketSource::LanBootstrap, &binding, &sessions, &packet)
+    {
         // Rate-limited and cut: the type is the sender's word, up to a whole line.
         crate::device_links::limits::log_limited(
             "rejected-packet",
@@ -941,18 +937,8 @@ pub(crate) fn dispatch_webrtc_feature_packet(
     config: &Arc<Mutex<Config>>,
     events: &Arc<Mutex<Vec<DaemonEvent>>>,
 ) -> Result<(), String> {
-    let local_info = config
-        .lock()
-        .map_err(|_| "DeskLink configuration lock poisoned".to_string())?
-        .local_device_info();
-    SharedPacketDispatcher::authorize(
-        PacketSource::WebRtc,
-        binding,
-        sessions,
-        &local_info,
-        &packet,
-    )
-    .map_err(|error| error.to_string())?;
+    SharedPacketDispatcher::authorize(PacketSource::WebRtc, binding, sessions, &packet)
+        .map_err(|error| error.to_string())?;
 
     let device_id = &binding.device_id;
     // Type only, never the body: clipboard and notification text stay out of
@@ -1009,20 +995,16 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             super::state::nudge_tickers();
             Ok(())
         }
-        PACKET_TYPE_CLIPBOARD | PACKET_TYPE_CLIPBOARD_CONNECT => {
-            // Off for this phone means off both ways.
-            let outcome =
-                if crate::device_links::config::app_settings().shares_clipboard_with(device_id) {
-                    apply_phone_packet(&packet, &binding.link.info.name, Some(device_id))?
-                } else {
-                    "ignored: clipboard sync is off for this device"
-                };
-            // The Clipboard page shows it now, not at its next look.
-            super::state::nudge_tickers();
-            debug_log!(
-                "[Clipboard] {} from {device_id}: {outcome}",
-                packet.packet_type
-            );
+        PACKET_TYPE_CLIPBOARD => take_clipboard(&packet, &binding.link.info.name, device_id),
+        // Asks the clipboard's owner whether it holds anything (2 s at most):
+        // off the peer worker.
+        PACKET_TYPE_CLIPBOARD_CONNECT => {
+            let (device_id, name) = (device_id.clone(), binding.link.info.name.clone());
+            crate::device_links::desk_features::run_later_reliably(move || {
+                if let Err(error) = take_clipboard(&packet, &name, &device_id) {
+                    debug_log!("[Clipboard] from {device_id}: {error}");
+                }
+            });
             Ok(())
         }
         PACKET_TYPE_SHARE_REQUEST => {
@@ -1735,8 +1717,40 @@ fn spawn_player(program: &str, args: &[&str]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// A phone's copy, placed here if this phone shares its clipboard.
+fn take_clipboard(packet: &NetworkPacket, name: &str, device_id: &str) -> Result<(), String> {
+    // Off for this phone means off both ways.
+    let outcome = if crate::device_links::config::app_settings().shares_clipboard_with(device_id) {
+        apply_phone_packet(packet, name, Some(device_id))?
+    } else {
+        "ignored: clipboard sync is off for this device"
+    };
+    // The Clipboard page shows it now, not at its next look.
+    super::state::nudge_tickers();
+    debug_log!(
+        "[Clipboard] {} from {device_id}: {outcome}",
+        packet.packet_type
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+
+    /// A settings save holds the lock while it writes to disk: the peer
+    /// worker must not wait for it on every packet.
+    #[test]
+    fn a_feature_packet_never_takes_the_settings_lock() {
+        let source = crate::source_scan::production(include_str!("packet_handler.rs"));
+        let body = source
+            .split("fn dispatch_webrtc_feature_packet(")
+            .nth(1)
+            .unwrap();
+        let body = body.split("\n}\n").next().unwrap();
+        assert!(body.contains("PACKET_TYPE_PING"));
+        let body: String = body.split_whitespace().collect();
+        assert!(!body.contains("config.lock()"));
+    }
 
     /// SYNC-1/SYNC-2: a phone notification and a media report wake the
     /// tickers at once; the arms do not wait for the 1-3 s tick.

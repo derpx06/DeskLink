@@ -586,6 +586,7 @@ impl Worker {
             batch.push(path);
         }
         if !batch.is_empty() {
+            live.asked_at = Some(Instant::now());
             send(
                 &live.pair.device,
                 &folders_packet("request", json!({"id": live.pair.id, "paths": batch})),

@@ -5,7 +5,7 @@
 use super::*;
 
 #[test]
-fn a_duplicate_frame_is_ignored_and_the_file_is_not_corrupted() {
+fn a_duplicate_block_is_acknowledged_again_and_the_file_is_not_corrupted() {
     let hand = Hand::new("duplicate");
     let data = payload(100, 1);
     hand.send(hand.offer(id(1), "d.bin", 100));
@@ -14,11 +14,9 @@ fn a_duplicate_frame_is_ignored_and_the_file_is_not_corrupted() {
     hand.manager.on_frame(frame.clone());
     hand.manager.on_frame(frame);
     hand.settle();
-    assert_eq!(
-        hand.link.sent(FileAction::BlockAck).len(),
-        1,
-        "acknowledged once"
-    );
+    let acks = hand.link.sent(FileAction::BlockAck);
+    assert_eq!(acks.len(), 2, "a sender that repeats it did not hear");
+    assert_eq!(acks[0], acks[1]);
     let mut done = FileControl::new(&wire_of("alpha", "beta"), FileAction::Done, id(1), "token0");
     done.file_hash = Some(hex(&hash_of_hashes(&[openssl::sha::sha256(&data)])));
     done.blocks = Some(1);
@@ -146,7 +144,10 @@ fn an_offer_with_no_room_is_refused_before_a_byte_arrives() {
     hand.send(hand.offer(id(1), "big.bin", 10 * BLOCK_BYTES));
     let error = eventually("the refusal", || hand.reply(FileAction::Error));
     assert_eq!(error.code.as_deref(), Some(code::REFUSED));
-    assert!(error.message.unwrap_or_default().contains("free space"));
+    let words = error.message.unwrap_or_default();
+    let short = crate::present::files::size_words(10 * BLOCK_BYTES);
+    assert!(words.contains("free space"), "{words}");
+    assert!(words.contains(&format!("at least {short}")), "{words}");
     assert!(hand.incoming().is_empty());
 
     // Two 12 GiB partials from this phone already wait (24 GiB): one more is

@@ -47,6 +47,11 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(3);
 /// a slow profile holds up (`launchers::PROBE_TIMEOUT`, 5 s).
 const CREATE_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Typing whose reply never came: it may have been typed. Sent again it could
+/// run a command twice, so the person is told instead.
+pub(crate) const INPUT_UNSURE: &str =
+    "The terminal did not answer in time. Check what it shows before you type that again";
+
 /// A session whose host stopped reads as ended with this status.
 pub(crate) const HOST_GONE_STATUS: u32 = 255;
 
@@ -376,6 +381,7 @@ impl HostClient {
 
     /// One request, one reply. A broken connection is reopened once (the host
     /// may only have dropped us); if the host does not answer then, it is gone.
+    /// Typing is never sent a second time ([`INPUT_UNSURE`]).
     pub(crate) fn call(&self, request: &Req) -> Result<Resp, String> {
         if self.is_lost() {
             return Err("The terminal host stopped".into());
@@ -399,13 +405,19 @@ impl HostClient {
             .conn
             .lock()
             .map_err(|_| "terminal host lock poisoned".to_string())?;
+        let mut sent = false;
         if let Some(conn) = guard.as_mut() {
             if let Ok(resp) = Self::exchange(conn, &text) {
                 return Ok(resp);
             }
+            sent = true;
         }
         *guard = None;
         match open(&self.path) {
+            Ok(conn) if sent && matches!(request, Req::Input { .. }) => {
+                *guard = Some(conn);
+                Err(INPUT_UNSURE.into())
+            }
             Ok(mut conn) => {
                 let resp = Self::exchange(&mut conn, &text);
                 if resp.is_ok() {
@@ -977,6 +989,52 @@ mod tests {
             next_link(&Link::Idle, LinkEvent::Hello(Compat::HostTooNew)),
             Link::Deferred(Compat::HostTooNew)
         );
+    }
+
+    /// A host that got the typing and dropped us before answering.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn typing_is_never_sent_twice() {
+        use std::sync::atomic::AtomicUsize;
+        let dir = std::env::temp_dir().join(format!("dl-input-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("host.sock");
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let typed = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&typed);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let count = Arc::clone(&count);
+                std::thread::spawn(move || {
+                    let mut out = stream.try_clone().unwrap();
+                    for line in BufReader::new(stream).lines().map_while(Result::ok) {
+                        if line.starts_with("CONTROL") {
+                            let hello = format!("READY {PROTOCOL} {MIN_CLIENT} 1 0\n");
+                            out.write_all(hello.as_bytes()).unwrap();
+                        } else if line.contains(r#""op":"input""#) {
+                            count.fetch_add(1, Ordering::SeqCst);
+                            return;
+                        } else if line.starts_with('{') {
+                            out.write_all(b"{\"re\":\"ok\"}\n").unwrap();
+                        }
+                    }
+                });
+            }
+        });
+        let Ok(client) = HostClient::connect(&path) else {
+            panic!("the host answers");
+        };
+        let input = Req::Input {
+            id: "a".into(),
+            data: b64(b"rm x\n"),
+        };
+        assert_eq!(client.call(&input).unwrap_err(), INPUT_UNSURE);
+        assert_eq!(typed.load(Ordering::SeqCst), 1);
+        // The link itself is back.
+        assert!(!client.is_lost());
+        assert!(matches!(client.call(&Req::List), Ok(Resp::Ok)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

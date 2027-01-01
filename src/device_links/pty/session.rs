@@ -320,7 +320,8 @@ impl LocalSession {
             .take_writer()
             .map_err(|error| format!("Could not write to the DeskLink terminal: {error}"))?;
 
-        let input = spawn_writer(writer);
+        let key_presses = Arc::new(AtomicBool::new(false));
+        let input = spawn_writer(writer, Arc::clone(&key_presses));
         if !system::GREETING.is_empty() {
             let _ = input.send(system::GREETING.to_vec());
         }
@@ -353,7 +354,15 @@ impl LocalSession {
             phone_claim: Mutex::new(None),
             started: std::time::SystemTime::now(),
         };
-        spawn_reader(reader, output, head, eof, session.input.clone(), readable);
+        spawn_reader(
+            reader,
+            output,
+            head,
+            eof,
+            session.input.clone(),
+            readable,
+            key_presses,
+        );
         Ok(session)
     }
 
@@ -873,14 +882,24 @@ impl PtySession {
 ///
 /// This is the only place a write to the master may block, and blocking here
 /// only parks this thread. It ends when the session is dropped (the queue
-/// closes) or the PTY refuses the write (the program is gone).
-fn spawn_writer(mut writer: Box<dyn Write + Send>) -> SyncSender<Vec<u8>> {
+/// closes) or the PTY refuses the write (the program is gone). `key_presses`:
+/// the console asked for them ([`KeyPresses`]), so `system::typed` may send some.
+fn spawn_writer(
+    mut writer: Box<dyn Write + Send>,
+    key_presses: Arc<AtomicBool>,
+) -> SyncSender<Vec<u8>> {
     let (queue, incoming) = sync_channel::<Vec<u8>>(INPUT_QUEUE_CHUNKS);
     thread::spawn(move || {
         let mut cut = Vec::new();
         while let Ok(bytes) = incoming.recv() {
+            // `cut` waits for its rest, whatever was asked since.
+            let bytes = if key_presses.load(Ordering::Acquire) || !cut.is_empty() {
+                system::typed(bytes, &mut cut)
+            } else {
+                bytes
+            };
             if writer
-                .write_all(&system::typed(bytes, &mut cut))
+                .write_all(&bytes)
                 .and_then(|()| writer.flush())
                 .is_err()
             {
@@ -1050,6 +1069,36 @@ fn send_sync_reply(replies: &SyncSender<Vec<u8>>, waiting: &Arc<std::sync::atomi
     });
 }
 
+/// Whether Windows' console takes what is typed as key presses (`CSI ? 9001 h`, and `l` for no longer), from its
+/// output. An older one never asks, and would type them out as text.
+#[derive(Default)]
+struct KeyPresses {
+    /// The end of the last read, which may be the beginning of the request.
+    tail: Vec<u8>,
+}
+
+impl KeyPresses {
+    const ASKED: &[u8] = b"\x1b[?9001";
+
+    /// What the console last asked for in `chunk`, if it did.
+    fn asked(&mut self, chunk: &[u8]) -> Option<bool> {
+        self.tail.extend_from_slice(chunk);
+        let asked = self
+            .tail
+            .windows(Self::ASKED.len() + 1)
+            .rev()
+            .filter(|part| part.starts_with(Self::ASKED))
+            .find_map(|part| match part.last() {
+                Some(b'h') => Some(true),
+                Some(b'l') => Some(false),
+                _ => None,
+            });
+        self.tail
+            .drain(..self.tail.len().saturating_sub(Self::ASKED.len()));
+        asked
+    }
+}
+
 /// Takes the first `what` out of `bytes`; whether it was there.
 fn remove_once(bytes: &mut Vec<u8>, what: &[u8]) -> bool {
     let at = bytes
@@ -1074,12 +1123,14 @@ fn spawn_reader(
     eof: Arc<AtomicBool>,
     replies: SyncSender<Vec<u8>>,
     readable: Readable,
+    key_presses: Arc<AtomicBool>,
 ) {
     thread::spawn(move || {
         let mut buffer = [0u8; READ_CHUNK];
         let mut queries = SyncQueryFilter::default();
         // Windows' console opens with a question that was answered already.
         let mut greeting = !system::GREETING_ASKED.is_empty();
+        let mut console = greeting.then(KeyPresses::default);
         let waiting = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let show = |bytes: &[u8]| -> bool {
             if bytes.is_empty() {
@@ -1110,6 +1161,9 @@ fn spawn_reader(
                 Ok(0) => break,
                 Ok(count) => {
                     let mut chunk = buffer[..count].to_vec();
+                    if let Some(on) = console.as_mut().and_then(|console| console.asked(&chunk)) {
+                        key_presses.store(on, Ordering::Release);
+                    }
                     if greeting && remove_once(&mut chunk, system::GREETING_ASKED) {
                         greeting = false;
                     }
@@ -1895,6 +1949,21 @@ mod tests {
     fn the_default_session_is_labelled_as_a_shell() {
         assert_eq!(describe(&CommandBuilder::new_default_prog()), "Shell");
         assert_eq!(describe(&CommandBuilder::new("tmux")), "tmux");
+    }
+
+    #[test]
+    fn key_presses_are_sent_only_while_the_console_asks_for_them() {
+        let mut console = KeyPresses::default();
+        assert_eq!(console.asked(b"C:\\> \x1b[?25h"), None);
+        assert_eq!(console.asked(b"\x1b[?9001h\x1b[6n"), Some(true));
+        assert_eq!(console.asked(b"hello"), None);
+        assert_eq!(console.asked(b"\x1b[?9001h\x1b[?9001l"), Some(false));
+        let request = b"\x1b[?9001h";
+        for at in 1..request.len() {
+            assert_eq!(console.asked(&request[..at]), None, "cut at {at}");
+            assert_eq!(console.asked(&request[at..]), Some(true), "cut at {at}");
+            assert_eq!(console.asked(b"."), None);
+        }
     }
 
     #[test]

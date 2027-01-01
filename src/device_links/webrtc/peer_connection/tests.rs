@@ -2973,3 +2973,40 @@ fn a_payload_type_tells_sound_from_picture() {
     assert_eq!((kind(96), kind(97)), (Some("video"), Some("video")));
     assert_eq!((kind(9), kind(100)), (None, None));
 }
+
+/// The channel refused the first message: it goes first the next time.
+#[test]
+fn a_held_message_the_channel_refused_keeps_its_place() {
+    let mut held = Held::default();
+    assert!(held.push("first") && held.push("second"));
+    let refused = held.next(0).unwrap();
+    held.put_back(refused);
+    assert_eq!(held.bytes, "firstsecond".len());
+    assert_eq!(held.next(0).as_deref(), Some("first"));
+    assert_eq!(held.next(0).as_deref(), Some("second"));
+    assert_eq!(held.bytes, 0);
+}
+
+/// A dropped message of a reliable channel is reported, once; dropped
+/// pointer motion is not.
+#[test]
+fn a_full_backlog_is_reported_once_on_a_reliable_channel_only() {
+    let (events, received) = mpsc::channel();
+    let fill = |channel| {
+        let backlog = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let told = AtomicBool::new(false);
+        let kept = admit(channel, &backlog, 8, 10, &told, &events);
+        assert!(kept.is_some());
+        for _ in 0..3 {
+            assert!(admit(channel, &backlog, 8, 10, &told, &events).is_none());
+        }
+    };
+    fill(WebRtcChannel::InputRealtime);
+    assert!(received.try_recv().is_err());
+    fill(WebRtcChannel::Events);
+    assert!(matches!(
+        received.try_recv(),
+        Ok(PeerEvent::Overflowed(WebRtcChannel::Events))
+    ));
+    assert!(received.try_recv().is_err(), "once");
+}

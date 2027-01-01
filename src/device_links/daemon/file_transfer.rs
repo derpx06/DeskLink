@@ -984,7 +984,9 @@ mod waiting_tests {
             kept.iter().map(|file| file.queued_at).collect::<Vec<_>>(),
             vec![10, 11, 10 + day]
         );
-        let many: Vec<Waiting> = (0..250).map(|_| entry("p", &file, 100)).collect();
+        let many: Vec<Waiting> = (0..MAX_WAITING_FILES + 50)
+            .map(|_| entry("p", &file, 100))
+            .collect();
         save_queue(&state, &many);
         assert_eq!(load_queue(&state).len(), MAX_WAITING_FILES);
         let _ = std::fs::remove_dir_all(&dir);

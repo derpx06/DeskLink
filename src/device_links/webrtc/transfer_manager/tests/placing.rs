@@ -269,6 +269,7 @@ fn an_unusable_downloads_folder_only_stops_the_saving() {
     use crate::device_links::webrtc::transfer_manager::store::Store;
     let base = scratch("no-downloads");
     let downloads = base.join("DeskLink");
+    fs::create_dir_all(&base).unwrap();
     fs::write(&downloads, b"a file, not a folder").unwrap();
     let store = Store::new(base.join("state"), downloads.clone()).unwrap();
     fs::write(store.part_path("held").unwrap(), b"bytes").unwrap();
