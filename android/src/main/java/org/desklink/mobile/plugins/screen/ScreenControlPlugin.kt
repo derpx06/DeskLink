@@ -108,8 +108,9 @@ class ScreenControlPlugin : Plugin() {
 
     override fun onDestroy() {
         if (current[device.deviceId] === this) current.remove(device.deviceId)
-        // Plugins are unloaded when the computer goes out of reach; a share waiting for it to come back is not over.
-        if (!org.desklink.mobile.webrtc.ParkedScreen.holds(device.deviceId) || !device.isPluginEnabled(pluginKey)) stopCaptureIfMine()
+        // Plugins are unloaded when the computer goes out of reach, and a share then waits for it to come back: the closing connection
+        // decides that, on a thread of its own, so "not kept yet" here does not mean "over". Unpairing ends the share by itself.
+        if (!device.isPluginEnabled(pluginKey)) stopCaptureIfMine()
         phoneCaptureRequested = false
         screenSessionActive = false
         // Not the remote track: it belongs to the WebRTC peer, which delivers
