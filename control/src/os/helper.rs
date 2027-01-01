@@ -1,7 +1,7 @@
 //! The helper itself: one thread per app that connects, which presses what the phone sealed, and one that watches which
 //! desktop is in front and takes pictures of Windows' own.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
@@ -23,7 +23,7 @@ use super::screens::{screens, WindowsDesktop};
 use super::setup::Access;
 use super::{lid, log, setup, store};
 use crate::crypto::Ephemeral;
-use crate::desktop_session::{input_actions, DesktopSession, PortalInputAction};
+use crate::desktop_session::{input_actions, DesktopSession, PortalInputAction, NO_KEY_TYPES};
 use crate::link::{self, Link, Voice, Waiting};
 use crate::wire::{self, Frame};
 
@@ -34,24 +34,45 @@ const USERS: &str = "D:P(A;;GA;;;SY)(A;;0x0012019b;;;IU)";
 /// The app needs one for each share and one for the lid.
 const MOST_APPS: usize = 16;
 const LOOK_EVERY: Duration = Duration::from_millis(40);
-/// How soon a changed power plan is noticed.
-const PLAN_EVERY: Duration = Duration::from_secs(2);
 /// The lock screen and permission prompts: 30 looks a second. Only a changed picture is sent.
 const PICTURE_EVERY: Duration = Duration::from_millis(33);
-/// How often a key that Windows would not let go of is tried again.
+/// A screen on which nothing has changed for `STILL_AFTER`, and nobody pressed anything, is looked at only this often.
+const STILL_EVERY: Duration = Duration::from_millis(200);
+const STILL_AFTER: Duration = Duration::from_secs(1);
+/// No picture could be taken for this long: the app is told, and shows the last one no longer.
+const BLIND_AFTER: Duration = Duration::from_secs(1);
+/// How often a key that Windows would not let go of is tried again, 50 ms apart.
 const RELEASE_TRIES: usize = 6;
+/// And when nobody is left to ask for it again: two seconds, as long as `run` waits.
+const LAST_TRIES: usize = 40;
+/// The app is told, and the log, only this often of input that did nothing, for each reason.
+const REFUSED_EVERY: Duration = Duration::from_secs(60);
 const MOST_A_SECOND: u32 = 1_000;
 
 static APPS: AtomicUsize = AtomicUsize::new(0);
 /// Connections that keep this computer awake.
 static AWAKE: Mutex<usize> = Mutex::new(0);
-/// Which device each connection has open: forgetting one ends them, whoever asked.
+/// Which device each connection has open (none: an empty one). Forgetting a device ends its connections, whoever asked.
 static OPEN: Mutex<Vec<(String, Weak<Shared>)>> = Mutex::new(Vec::new());
 
-/// The X keysym, as the phone's keys are translated to.
+/// The X keysyms, as the phone's keys are translated to.
 const ARROW_UP: i32 = 0xff52;
+/// Shift, Ctrl, Alt and the Windows key.
+const MODIFIERS: [i32; 4] = [0xffe1, 0xffe3, 0xffe9, 0xffeb];
+
+/// Ends every connection: this program is about to.
+fn end_everyone() {
+    if let Ok(open) = OPEN.lock() {
+        for shared in open.iter().filter_map(|(_, shared)| shared.upgrade()) {
+            shared.end();
+        }
+    }
+}
 
 fn end_all(device: &str) {
+    if device.is_empty() {
+        return;
+    }
     if let Ok(mut open) = OPEN.lock() {
         open.retain(|(whose, shared)| match shared.upgrade() {
             Some(shared) if whose == device => {
@@ -94,13 +115,20 @@ pub(super) fn run(stop: &str, keys: &str) -> i32 {
         // SAFETY: a plain query.
         if ended || unsafe { WTSGetActiveConsoleSessionId() } != session {
             ENDING.store(true, Ordering::Release);
+            end_everyone();
             // Every connection lets go of its keys.
-            let until = Instant::now() + Duration::from_secs(2);
+            let until = Instant::now() + Duration::from_millis(2_200);
             while APPS.load(Ordering::Acquire) > 0 && Instant::now() < until {
                 std::thread::sleep(Duration::from_millis(20));
             }
             lid::put_back();
             return 0;
+        }
+        // Another power plan may have come on, with a lid setting of its own.
+        if let Ok(awake) = AWAKE.lock() {
+            if *awake > 0 {
+                lid::does_nothing(true);
+            }
         }
     }
 }
@@ -152,6 +180,8 @@ struct Shared {
     gone: AtomicBool,
     shown: AtomicUsize,
     front: InFront,
+    /// The app said something: what is in front may be about to change.
+    stirred: AtomicBool,
     /// This connection opened a device that may: it is told what is in front.
     opened: AtomicBool,
     /// Its phone has proved itself: only then does a picture of Windows' own screens leave this program. Any program of the
@@ -195,6 +225,10 @@ struct App {
     desk: Option<WindowsDesktop>,
     held: HashSet<(bool, i32)>,
     second: (Instant, u32),
+    /// Why input did nothing, and when that was last said.
+    refused: HashMap<&'static str, Instant>,
+    /// The threads that look at the desktop in front, once a device that may has opened this connection.
+    looking: Vec<std::thread::JoinHandle<()>>,
     awake: bool,
     began: Instant,
 }
@@ -208,6 +242,7 @@ impl App {
                 gone: AtomicBool::new(false),
                 shown: AtomicUsize::new(0),
                 front: InFront::new(),
+                stirred: AtomicBool::new(false),
                 opened: AtomicBool::new(false),
                 proven: AtomicBool::new(false),
                 voice: Mutex::new(None),
@@ -219,17 +254,19 @@ impl App {
             desk: None,
             held: HashSet::new(),
             second: (Instant::now(), 0),
+            refused: HashMap::new(),
+            looking: Vec::new(),
             awake: false,
             began: Instant::now(),
         }
     }
 
     fn serve(mut self) {
-        let watcher = Arc::clone(&self.shared);
-        let watching = std::thread::spawn(move || watch(&watcher));
-        // On its own: the other one waits while an app does not read what it is sent.
-        let looker = Arc::clone(&self.shared);
-        let looking = std::thread::spawn(move || look(&looker));
+        self.known_as(String::new());
+        // Asked after that: `run` ends whoever is known, and may have done so already.
+        if ENDING.load(Ordering::Acquire) {
+            return;
+        }
         let mut seat = Seat::new(&self.shared.front);
         while !self.shared.gone.load(Ordering::Acquire) {
             let Ok(message) = wire::read_message(&mut self.pipe) else {
@@ -237,16 +274,54 @@ impl App {
             };
             self.heed(&message, &mut seat);
         }
-        self.let_go(&mut seat);
+        self.let_go(&mut seat, LAST_TRIES);
+        // While this thread is still where the keys were pressed.
+        self.desk = None;
         self.stay_awake(false);
         self.shared.end();
-        let _ = (watching.join(), looking.join());
+        for thread in self.looking {
+            let _ = thread.join();
+        }
+    }
+
+    /// Writes down which device this connection is for.
+    fn known_as(&mut self, device: String) {
+        self.device = device;
+        if let Ok(mut open) = OPEN.lock() {
+            let us = Arc::downgrade(&self.shared);
+            open.retain(|(_, other)| other.strong_count() > 0 && !other.ptr_eq(&us));
+            open.push((self.device.clone(), us));
+        }
+    }
+
+    fn look_around(&mut self) {
+        if !self.looking.is_empty() {
+            return;
+        }
+        // Each on its own: `watch` waits while an app does not read what it is sent.
+        for work in [watch, look] {
+            let shared = Arc::clone(&self.shared);
+            self.looking.push(std::thread::spawn(move || work(&shared)));
+        }
+    }
+
+    /// Input that did nothing: the log says so, and the app, which tells the phone. Never what it was.
+    fn refuse(&mut self, reason: &'static str, detail: &str) {
+        if !is_due(&mut self.refused, reason, Instant::now()) {
+            return;
+        }
+        log(&format!("input refused ({reason}): {detail}"));
+        // Only the phone's own input gets an answer: `DAMAGED` was sealed by nobody we know.
+        if reason != DAMAGED {
+            self.shared.say(json!({ "refused": reason }));
+        }
     }
 
     fn heed(&mut self, message: &Value, seat: &mut Seat) {
+        self.shared.stirred.store(true, Ordering::Release);
         if let Some(input) = message.get("input") {
             if let Err(error) = self.press(input, seat) {
-                log(&format!("input refused: {error}"));
+                self.refuse(DAMAGED, &error);
             }
         } else if let Some(body) = message.get("peer") {
             if let Err(error) = self.shake_hands(body) {
@@ -254,21 +329,18 @@ impl App {
                 self.shared.say(json!({ "on": false }));
             }
         } else if let Some(device) = message.get("open").and_then(Value::as_str) {
-            self.let_go(seat);
+            self.let_go(seat, RELEASE_TRIES);
             self.waiting = None;
             self.unlink();
-            self.device = device.to_string();
             let allowed = store::phone(device).is_some();
             self.shared.opened.store(allowed, Ordering::Release);
-            if let Ok(mut open) = OPEN.lock() {
-                open.retain(|(_, other)| {
-                    other.strong_count() > 0 && !other.ptr_eq(&Arc::downgrade(&self.shared))
-                });
-                open.push((self.device.clone(), Arc::downgrade(&self.shared)));
+            self.known_as(device.to_string());
+            if allowed {
+                self.look_around();
             }
             self.shared.say(json!({ "allowed": allowed }));
         } else if let Some(number) = message.get("screen").and_then(Value::as_u64) {
-            self.let_go(seat);
+            self.let_go(seat, RELEASE_TRIES);
             self.shared
                 .shown
                 .store(number.min(64) as usize, Ordering::Release);
@@ -280,7 +352,7 @@ impl App {
                 _ => self.desk = None,
             }
         } else if message.get("release").is_some() {
-            self.let_go(seat);
+            self.let_go(seat, RELEASE_TRIES);
         } else if let Some(on) = message.get("awake").and_then(Value::as_bool) {
             self.stay_awake(on);
         } else if let Some(device) = message.get("forget").and_then(Value::as_str) {
@@ -302,7 +374,7 @@ impl App {
     }
 
     fn remove(&mut self, seat: &mut Seat) {
-        self.let_go(seat);
+        self.let_go(seat, RELEASE_TRIES);
         self.unlink();
         log("full control was turned off");
         setup::remove();
@@ -345,6 +417,7 @@ impl App {
         self.second.1 > MOST_A_SECOND
     }
 
+    /// An error: it was not the phone's. What did nothing for another reason is `refuse`d here.
     fn press(&mut self, input: &Value, seat: &mut Seat) -> Result<(), String> {
         let number = input.get("sealed").and_then(Value::as_u64).unwrap_or(0);
         let sealed = input.get("ct").and_then(Value::as_str).unwrap_or_default();
@@ -356,10 +429,23 @@ impl App {
             crate::device_links::packet::NetworkPacket::new("desklink.mousepad.request");
         packet.body = input.body.into_iter().collect();
         let mut actions = input_actions(&packet)?;
-        if input.late || self.too_many() {
+        // Only a press that is left out is worth a word.
+        let presses = |actions: &[PortalInputAction]| {
+            actions
+                .iter()
+                .any(|action| is_press(action) && !is_release(action))
+        };
+        let many = self.too_many();
+        if input.late || many {
+            if presses(&actions) {
+                self.refuse(if many { "many" } else { "late" }, "left out");
+            }
             actions.retain(is_release);
         }
         if !seat.follow() || !self.shared.front.may_press(seen) {
+            if presses(&actions) {
+                self.refuse("changed", "another screen has just come to the front");
+            }
             actions.retain(|action| is_release(action) || !is_press(action));
         }
         // On the lock screen's clock a keyboard's letter opens the page with the password; a program's does nothing there,
@@ -378,14 +464,20 @@ impl App {
             return Ok(());
         }
         if self.desk.is_none() {
-            let desk = WindowsDesktop::open()?;
+            let desk = match WindowsDesktop::open() {
+                Ok(desk) => desk,
+                Err(error) => {
+                    self.refuse("windows", &error);
+                    return Ok(());
+                }
+            };
             desk.show(self.shared.shown.load(Ordering::Acquire));
             self.desk = Some(desk);
         }
         let Some(desk) = &self.desk else {
             return Ok(());
         };
-        let (mut done, mut stuck) = (Ok(()), false);
+        let (mut failed, mut stuck) = (None, false);
         for action in actions {
             let holds = match action {
                 PortalInputAction::Button {
@@ -395,6 +487,7 @@ impl App {
                 PortalInputAction::Key { keysym, pressed } => Some(((true, keysym), pressed)),
                 _ => None,
             };
+            let typed = matches!(action, PortalInputAction::TypeText { .. });
             if let Some((what, true)) = holds {
                 self.held.insert(what);
             }
@@ -402,19 +495,30 @@ impl App {
             match (holds, &result) {
                 (Some((what, false)), Ok(_)) => drop(self.held.remove(&what)),
                 (Some((_, false)), Err(_)) => stuck = true,
+                // A shortcut cut short: what it held may still be down. One that is not, or that the person at the
+                // computer holds, is left alone (`input.rs` knows what we pressed).
+                (None, Err(_)) if typed => {
+                    self.held.extend(MODIFIERS.map(|keysym| (true, keysym)));
+                    stuck = true;
+                }
                 _ => {}
             }
-            done = done.and(result);
+            failed = failed.or(result.err());
+        }
+        if let Some(error) = failed {
+            // That one names the key.
+            let nameless = error.starts_with(NO_KEY_TYPES);
+            self.refuse("windows", if nameless { NO_KEY_TYPES } else { &error });
         }
         if stuck {
-            self.let_go(seat);
+            self.let_go(seat, RELEASE_TRIES);
         }
-        done
+        Ok(())
     }
 
-    fn let_go(&mut self, seat: &mut Seat) {
+    fn let_go(&mut self, seat: &mut Seat, tries: usize) {
         let Some(desk) = &self.desk else { return };
-        for _ in 0..RELEASE_TRIES {
+        for _ in 0..tries {
             if self.held.is_empty() {
                 return;
             }
@@ -456,6 +560,21 @@ impl App {
     }
 }
 
+/// Input that no phone we know has sealed, or that came twice.
+const DAMAGED: &str = "damaged";
+
+/// Whether `reason` was not said within the last `REFUSED_EVERY`; it is from now on.
+fn is_due(said: &mut HashMap<&'static str, Instant>, reason: &'static str, now: Instant) -> bool {
+    if said
+        .get(reason)
+        .is_some_and(|at| now.saturating_duration_since(*at) < REFUSED_EVERY)
+    {
+        return false;
+    }
+    said.insert(reason, now);
+    true
+}
+
 fn is_release(action: &PortalInputAction) -> bool {
     matches!(
         action,
@@ -473,28 +592,42 @@ fn is_press(action: &PortalInputAction) -> bool {
     )
 }
 
-/// Keeps what is known of the desktop in front true, whatever the app does; ends the connection when this program ends.
+/// Keeps what is known of the desktop in front true, whatever the app does.
 fn look(shared: &Shared) {
     let mut seat = Seat::new(&shared.front);
-    let mut plan_seen = Instant::now();
     while !shared.gone.load(Ordering::Acquire) {
-        if ENDING.load(Ordering::Acquire) {
-            return shared.end();
-        }
         look_at_lock();
-        // Another power plan may have come on, with a lid setting of its own.
-        if plan_seen.elapsed() >= PLAN_EVERY {
-            plan_seen = Instant::now();
-            if let Ok(awake) = AWAKE.lock() {
-                if *awake > 0 {
-                    lid::does_nothing(true);
-                }
-            }
-        }
         if seat.follow() {
             shared.front.looked();
         }
         std::thread::sleep(LOOK_EVERY);
+    }
+}
+
+/// How often the camera looks: often while things happen, seldom at a screen that stands still.
+struct Pace {
+    lively: Instant,
+    looked: Option<Instant>,
+}
+
+impl Pace {
+    fn new(now: Instant) -> Self {
+        Self {
+            lively: now,
+            looked: None,
+        }
+    }
+
+    fn is_due(&mut self, now: Instant) -> bool {
+        let still = now.saturating_duration_since(self.lively) >= STILL_AFTER;
+        if still
+            && (self.looked)
+                .is_some_and(|looked| now.saturating_duration_since(looked) < STILL_EVERY)
+        {
+            return false;
+        }
+        self.looked = Some(now);
+        true
     }
 }
 
@@ -504,6 +637,9 @@ fn watch(shared: &Shared) {
     let mut told_phone = None;
     let (mut told, mut camera): (Option<bool>, Option<Camera>) = (None, None);
     let mut last = Vec::new();
+    let mut pace = Pace::new(Instant::now());
+    // Since when no picture could be taken, and whether the app knows.
+    let mut blind: Option<(Instant, bool)> = None;
     while !shared.gone.load(Ordering::Acquire) {
         std::thread::sleep(PICTURE_EVERY);
         // One that only keeps the lid open, or turns something off, reads nothing.
@@ -514,10 +650,11 @@ fn watch(shared: &Shared) {
         if told != Some(secure) {
             told = Some(secure);
             shared.say(json!({ "secure": secure }));
-            (camera, last) = (None, Vec::new());
+            (camera, last, blind) = (None, Vec::new(), None);
+            pace = Pace::new(Instant::now());
         }
         if !shared.proven.load(Ordering::Acquire) {
-            (told_phone, camera, last) = (None, None, Vec::new());
+            (told_phone, camera, last, blind) = (None, None, Vec::new(), None);
             continue;
         }
         let front = shared.front.now();
@@ -534,19 +671,41 @@ fn watch(shared: &Shared) {
         if !secure {
             continue;
         }
+        let now = Instant::now();
+        if shared.stirred.swap(false, Ordering::AcqRel) {
+            pace.lively = now;
+        }
+        if !pace.is_due(now) {
+            continue;
+        }
         let all = screens();
-        let Some(area) = all
+        let area = all
             .get(shared.shown.load(Ordering::Acquire))
             .or(all.first())
-            .map(|screen| screen.area)
-        else {
+            .map(|screen| screen.area);
+        if let Some(area) = area {
+            if camera.as_ref().is_none_or(|camera| !camera.shows(&area)) {
+                (camera, last) = (Camera::of(area), Vec::new());
+            }
+        }
+        let taken = area
+            .and(camera.as_mut())
+            .and_then(|camera| camera.take(&mut last));
+        let Some(changed) = taken else {
+            let (since, told) = blind.get_or_insert((now, false));
+            if now.saturating_duration_since(*since) >= BLIND_AFTER {
+                if !*told {
+                    log("no picture can be taken of the screen in front");
+                    shared.say(json!({ "picture": false }));
+                }
+                // Anew: the graphics driver may have been started again.
+                (camera, last, blind) = (None, Vec::new(), Some((now, true)));
+            }
             continue;
         };
-        if camera.as_ref().is_none_or(|camera| !camera.shows(&area)) {
-            (camera, last) = (Camera::of(area), Vec::new());
-        }
-        let Some(camera) = &mut camera else { continue };
-        if camera.take(&mut last) == Some(true) {
+        blind = None;
+        if let (true, Some(camera)) = (changed, &camera) {
+            pace.lively = now;
             let (width, height) = camera.size();
             let frame = Frame::Picture {
                 width,
@@ -558,5 +717,35 @@ fn watch(shared: &Shared) {
                 last = pixels;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_reason_is_said_once_a_minute() {
+        let (mut said, now) = (HashMap::new(), Instant::now());
+        assert!(is_due(&mut said, "late", now));
+        assert!(!is_due(&mut said, "late", now + Duration::from_secs(59)));
+        assert!(is_due(&mut said, "many", now));
+        assert!(is_due(&mut said, "late", now + REFUSED_EVERY));
+    }
+
+    #[test]
+    fn a_still_screen_is_looked_at_less_often_until_something_happens() {
+        let began = Instant::now();
+        let mut pace = Pace::new(began);
+        let looks = |pace: &mut Pace, from: u64, to: u64| {
+            (from..to)
+                .step_by(33)
+                .filter(|at| pace.is_due(began + Duration::from_millis(*at)))
+                .count()
+        };
+        assert_eq!(looks(&mut pace, 0, 990), 30);
+        assert!(looks(&mut pace, 1_000, 3_000) <= 11);
+        pace.lively = began + Duration::from_secs(3);
+        assert_eq!(looks(&mut pace, 3_000, 3_990), 30);
     }
 }

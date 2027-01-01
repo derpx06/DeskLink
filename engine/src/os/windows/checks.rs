@@ -79,8 +79,8 @@ fn rows(facts: &Facts) -> Vec<Check> {
             "Devices can reach this computer",
             !facts.walled,
             "Windows Firewall lets your devices in.",
-            "Windows Firewall keeps your devices out. Press Allow under Pair a device, or allow DeskLink in Windows \
-             Security, Firewall & network protection.",
+            "Windows Firewall keeps your devices out. Under Pair a device, press the button it shows. Or in Windows \
+             Security, Firewall & network protection, allow DeskLink and turn off \"Blocks all incoming connections\".",
         ),
         part(
             "storage",

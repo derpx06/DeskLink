@@ -3,14 +3,15 @@
 //! Windows drops input for a window that runs as administrator and for the lock and permission screens. The first is
 //! silent, so the phone is told of it (`InputInjector::blocked`); the second is an error.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{POINT, RECT};
 use windows_sys::Win32::System::Shutdown::LockWorkStation;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
-    SM_YVIRTUALSCREEN, WHEEL_DELTA,
+    GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId,
+    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WHEEL_DELTA,
 };
 
 /// One wheel click in the phone's smooth-scroll units (as on Linux).
@@ -20,7 +21,25 @@ pub(super) struct Input {
     /// Which of Ctrl, Alt and the Windows key the phone holds: with one down a letter is a shortcut's key, not text.
     held: Cell<u8>,
     scroll_rest: Cell<(f64, f64)>,
+    /// What we pressed and have not let go of. Nothing else is ever let go: the person at the computer may be holding it.
+    down: RefCell<Vec<Down>>,
+    /// Keys we let go of a moment ago.
+    lifted: RefCell<Vec<(VIRTUAL_KEY, Instant)>>,
 }
+
+/// One key or button that is down because we pressed it.
+#[derive(Clone, Copy)]
+struct Down {
+    /// As the device names it: whether it is a key, and its keysym or button.
+    name: (bool, i32),
+    /// The key it went down as: with Ctrl let go first, a letter would come up as text and the key stay down. 0: as text.
+    code: VIRTUAL_KEY,
+    /// Shift was pressed around it, for a character that needs it.
+    shift: bool,
+}
+
+/// Windows may take a moment to say that a key is up again.
+const LIFTED_FOR: Duration = Duration::from_millis(500);
 
 fn send(events: &[INPUT]) -> Result<(), String> {
     // SAFETY: a slice of plain structs and their size.
@@ -155,6 +174,8 @@ impl Input {
         Self {
             held: Cell::new(0),
             scroll_rest: Cell::new((0.0, 0.0)),
+            down: RefCell::default(),
+            lifted: RefCell::default(),
         }
     }
 
@@ -208,7 +229,25 @@ impl Input {
             (true, 0x111) => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
             _ => (down, up),
         };
-        send(&[mouse(0, 0, data, if pressed { down } else { up })])
+        let name = (false, button);
+        if !pressed && self.pressed(name).is_none() {
+            return Ok(());
+        }
+        send(&[mouse(0, 0, data, if pressed { down } else { up })])?;
+        if pressed {
+            self.went_down(name, 0, false);
+        } else {
+            self.down.borrow_mut().retain(|one| one.name != name);
+        }
+        Ok(())
+    }
+
+    fn pressed(&self, name: (bool, i32)) -> Option<Down> {
+        self.down
+            .borrow()
+            .iter()
+            .find(|one| one.name == name)
+            .copied()
     }
 
     pub(super) fn scroll(&self, dx: f64, dy: f64) -> Result<(), String> {
@@ -234,7 +273,6 @@ impl Input {
     }
 
     pub(super) fn keysym(&self, keysym: i32, pressed: bool) -> Result<(), String> {
-        let up = if pressed { 0 } else { KEYEVENTF_KEYUP };
         if let Some(code) = special(keysym) {
             let bit = shortcut_bit(code);
             self.held.set(if pressed {
@@ -250,12 +288,16 @@ impl Input {
                     Ok(())
                 };
             }
-            return self.code(code, up);
+            return if pressed {
+                self.press(keysym, code, false)
+            } else {
+                self.release(keysym)
+            };
+        }
+        if !pressed {
+            return self.release(keysym);
         }
         if self.held.get() == WIN && matches!(u8::try_from(keysym), Ok(b'l' | b'L')) {
-            if !pressed {
-                return Ok(());
-            }
             // Any other key between: the Windows key alone would open Start as it is let go.
             self.code(VK_CONTROL, 0)
                 .and(self.code(VK_CONTROL, KEYEVENTF_KEYUP))?;
@@ -274,18 +316,20 @@ impl Input {
         if self.held.get() != 0 {
             let mut units = [0u16; 2];
             if let [unit] = *character.encode_utf16(&mut units) {
-                // SAFETY: a plain query of the current layout.
-                let found = unsafe { VkKeyScanW(unit) };
-                if found != -1 {
-                    return self.code((found & 0xff) as u16, up);
-                }
-                // Russian, Greek and others have no key for it, but every keyboard has the place shortcuts go by.
-                if character.is_ascii_alphanumeric() {
-                    return self.code(character.to_ascii_uppercase() as u16, up);
+                // SAFETY: a plain query of that layout.
+                let found = unsafe { VkKeyScanExW(unit, layout()) };
+                if let Some((code, shift)) = shortcut_key(character, found) {
+                    return self.press(keysym, code, shift);
                 }
             }
         }
         // As text: right in every layout and language, whatever keys it has.
+        self.text(character, 0)?;
+        self.went_down((true, keysym), 0, false);
+        Ok(())
+    }
+
+    fn text(&self, character: char, up: KEYBD_EVENT_FLAGS) -> Result<(), String> {
         let mut units = [0u16; 2];
         let events: Vec<INPUT> = character
             .encode_utf16(&mut units)
@@ -295,16 +339,122 @@ impl Input {
         send(&events)
     }
 
+    fn went_down(&self, name: (bool, i32), code: VIRTUAL_KEY, shift: bool) {
+        let mut down = self.down.borrow_mut();
+        down.retain(|one| one.name != name);
+        down.push(Down { name, code, shift });
+    }
+
+    /// Whether the person at the computer holds this key: it is down, and not because of us.
+    fn is_theirs(&self, code: VIRTUAL_KEY) -> bool {
+        let ours = |one: &Down| one.code == code || (one.shift && code == VK_SHIFT);
+        self.lifted
+            .borrow_mut()
+            .retain(|(_, at)| at.elapsed() < LIFTED_FOR);
+        !self.down.borrow().iter().any(ours)
+            && !self.lifted.borrow().iter().any(|(key, _)| *key == code)
+            // SAFETY: a plain query.
+            && unsafe { GetAsyncKeyState(i32::from(code)) } < 0
+    }
+
+    fn press(&self, keysym: i32, code: VIRTUAL_KEY, shift: bool) -> Result<(), String> {
+        let name = (true, keysym);
+        // As it went down the first time, should it repeat.
+        let code = match self.pressed(name) {
+            Some(one) if one.code != 0 => return self.code(one.code, 0),
+            _ => code,
+        };
+        let theirs = self.is_theirs(code);
+        let held = |code: VIRTUAL_KEY| self.down.borrow().iter().any(|one| one.code == code);
+        let shift = shift && !held(VK_SHIFT) && !self.is_theirs(VK_SHIFT);
+        if shift {
+            self.code(VK_SHIFT, 0)?;
+        }
+        if let Err(error) = self.code(code, 0) {
+            if shift {
+                let _ = self.code(VK_SHIFT, KEYEVENTF_KEYUP);
+            }
+            return Err(error);
+        }
+        if !theirs {
+            self.went_down(name, code, shift);
+        } else if shift {
+            self.code(VK_SHIFT, KEYEVENTF_KEYUP)?;
+        }
+        Ok(())
+    }
+
+    fn release(&self, keysym: i32) -> Result<(), String> {
+        let name = (true, keysym);
+        let Some(one) = self.pressed(name) else {
+            return Ok(());
+        };
+        if one.code != 0 {
+            self.code(one.code, KEYEVENTF_KEYUP)?;
+            self.lifted.borrow_mut().push((one.code, Instant::now()));
+            if one.shift {
+                self.code(VK_SHIFT, KEYEVENTF_KEYUP)?;
+                self.lifted.borrow_mut().push((VK_SHIFT, Instant::now()));
+            }
+        } else if let Some(character) = character(keysym) {
+            self.text(character, KEYEVENTF_KEYUP)?;
+        }
+        self.down.borrow_mut().retain(|one| one.name != name);
+        Ok(())
+    }
+
     fn code(&self, code: VIRTUAL_KEY, up: KEYBD_EVENT_FLAGS) -> Result<(), String> {
         // Programs that read the scan code (games, remote desktops, terminals) need it too.
         // SAFETY: a plain query.
-        let scan = unsafe { MapVirtualKeyW(u32::from(code), MAPVK_VK_TO_VSC) } as u16;
+        let scan = unsafe { MapVirtualKeyExW(u32::from(code), MAPVK_VK_TO_VSC, layout()) } as u16;
         let grey = if extended(code) {
             KEYEVENTF_EXTENDEDKEY
         } else {
             0
         };
         send(&[key(code, scan, up | grey)])
+    }
+}
+
+impl Drop for Input {
+    /// The last chance for what Windows did not take before.
+    fn drop(&mut self) {
+        for one in self.down.take().iter().rev() {
+            self.down.borrow_mut().push(*one);
+            let _ = match one.name {
+                (true, keysym) => self.release(keysym),
+                (false, button) => self.button(button, false),
+            };
+        }
+    }
+}
+
+/// The keyboard layout of the window in front, which is where the keys go. Each window has its own.
+fn layout() -> HKL {
+    // SAFETY: plain queries; without a window it is our own.
+    unsafe {
+        GetKeyboardLayout(GetWindowThreadProcessId(
+            GetForegroundWindow(),
+            std::ptr::null_mut(),
+        ))
+    }
+}
+
+/// The key that `character` is in a shortcut, and whether Shift belongs to it: `/` is Shift+7 on a German keyboard.
+/// `found` is what `VkKeyScanEx` says: the key, and above it what must be held (1 Shift, 2 Ctrl, 4 Alt).
+fn shortcut_key(character: char, found: i16) -> Option<(VIRTUAL_KEY, bool)> {
+    let (code, holds) = (found as u16 & 0xff, found as u16 >> 8);
+    match holds {
+        // Ctrl+C is meant, whichever way the letter was typed; and Ctrl+1 where digits need Shift.
+        _ if found != -1 && holds <= 1 && character.is_alphanumeric() => Some((code, false)),
+        0 => Some((code, false)),
+        1 => Some((code, true)),
+        // Russian, Greek and others have no key for it, but every keyboard has the place shortcuts go by.
+        _ if character.is_ascii_alphanumeric() => {
+            Some((character.to_ascii_uppercase() as u16, false))
+        }
+        // Behind AltGr: with Ctrl it would be another shortcut (Ctrl+Q for @).
+        _ => None,
     }
 }
 
@@ -351,6 +501,30 @@ mod tests {
             (rest, moved) = (left, moved + units);
         }
         assert!((119..=120).contains(&moved), "{moved}");
+    }
+
+    #[test]
+    fn a_shortcut_is_the_key_of_the_layout_in_front() {
+        let key = |code: u16, holds: u16| (holds << 8 | code) as i16;
+        assert_eq!(shortcut_key('c', key(0x43, 0)), Some((0x43, false)));
+        assert_eq!(shortcut_key('C', key(0x43, 1)), Some((0x43, false)));
+        assert_eq!(shortcut_key('1', key(0x31, 1)), Some((0x31, false)));
+        assert_eq!(shortcut_key('/', key(0x37, 1)), Some((0x37, true)));
+        assert_eq!(shortcut_key('@', key(0x51, 6)), None);
+        assert_eq!(shortcut_key('c', -1), Some((0x43, false)));
+        assert_eq!(shortcut_key('é', -1), None);
+    }
+
+    #[test]
+    fn what_we_did_not_press_is_not_let_go() {
+        let input = Input::new();
+        // Nothing is sent for either, so this is safe on a computer in use.
+        assert!(input.keysym(0xffe3, false).is_ok() && input.button(0x110, false).is_ok());
+        assert!(input.keysym('a' as i32, false).is_ok());
+        assert!(input.down.borrow().is_empty());
+        input.went_down((true, 'c' as i32), 0x43, false);
+        input.went_down((true, 'c' as i32), 0x43, false);
+        assert_eq!(input.down.take().len(), 1);
     }
 
     #[test]

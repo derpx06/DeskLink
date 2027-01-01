@@ -14,8 +14,8 @@ use windows_sys::Win32::Security::{
 use windows_sys::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
 use windows_sys::Win32::System::Services::*;
 use windows_sys::Win32::System::Threading::{
-    CreateEventW, CreateProcessAsUserW, GetCurrentProcess, OpenProcessToken, SetEvent,
-    TerminateProcess, WaitForMultipleObjects, WaitForSingleObject, CREATE_NO_WINDOW,
+    CreateEventW, CreateProcessAsUserW, GetCurrentProcess, GetExitCodeProcess, OpenProcessToken,
+    SetEvent, TerminateProcess, WaitForMultipleObjects, WaitForSingleObject, CREATE_NO_WINDOW,
     PROCESS_INFORMATION, STARTUPINFOW,
 };
 
@@ -72,6 +72,19 @@ unsafe extern "system" fn told(
     0
 }
 
+/// How long to wait before the next helper. `well`: the last one ended because another person came to the screen, or
+/// there was nobody to start one for; that is no fault, and who comes needs it now. One that fell over soon is started
+/// again ever more slowly.
+fn next_pause(last: Duration, lived: Duration, well: bool) -> Duration {
+    if well || lived > Duration::from_secs(20) {
+        SOON
+    } else {
+        (last * 2).min(Duration::from_secs(30))
+    }
+}
+
+const SOON: Duration = Duration::from_millis(500);
+
 unsafe extern "system" fn serve(_: u32, _: *mut *mut u16) {
     // Handed down to the helper, which ends by itself when it is set and so lets go of every key first.
     let shared = SECURITY_ATTRIBUTES {
@@ -90,12 +103,13 @@ unsafe extern "system" fn serve(_: u32, _: *mut *mut u16) {
     if let Err(error) = store::give_keys_back() {
         log(&error);
     }
-    let mut pause = Duration::from_millis(500);
+    let mut pause = SOON;
     loop {
         // The computer lost power, or the helper fell over, while the lid setting was ours.
         lid::put_back();
         let session = WTSGetActiveConsoleSessionId();
         let started = Instant::now();
+        let mut well = false;
         match (session != u32::MAX).then(|| start_helper(session, stop, keys)) {
             Some(Ok(helper)) => {
                 let woken = loop {
@@ -111,18 +125,15 @@ unsafe extern "system" fn serve(_: u32, _: *mut *mut u16) {
                 if woken == WAIT_OBJECT_0 && WaitForSingleObject(helper, 3_000) != WAIT_OBJECT_0 {
                     TerminateProcess(helper, 1);
                 }
+                let mut ended = 1;
+                well = GetExitCodeProcess(helper, &mut ended) != 0 && ended == 0;
                 CloseHandle(helper);
             }
             Some(Err(error)) => log(&error),
             // Between two sessions: somebody is signing in or out.
-            None => {}
+            None => well = true,
         }
-        // One that lived is started again at once, one that does not live ever more slowly.
-        pause = if started.elapsed() > Duration::from_secs(20) {
-            Duration::from_millis(500)
-        } else {
-            (pause * 2).min(Duration::from_secs(30))
-        };
+        pause = next_pause(pause, started.elapsed(), well);
         if WaitForSingleObject(stop, pause.as_millis() as u32) == WAIT_OBJECT_0 {
             break;
         }
@@ -385,5 +396,22 @@ pub(super) fn install(program: &Path) -> Result<(), String> {
         } else {
             Err("The service did not start in time.".into())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_helper_that_falls_over_is_waited_for() {
+        let short = Duration::from_secs(1);
+        let mut pause = SOON;
+        for _ in 0..10 {
+            pause = next_pause(pause, short, false);
+        }
+        assert_eq!(pause, Duration::from_secs(30));
+        assert_eq!(next_pause(pause, short, true), SOON);
+        assert_eq!(next_pause(pause, Duration::from_secs(21), false), SOON);
     }
 }

@@ -29,47 +29,73 @@ const POLICY_RULES: &str = r"SOFTWARE\Policies\Microsoft\WindowsFirewall\Firewal
 const OURS: &str = r"Software\DeskLink";
 const REFUSED: &str = "FirewallRefused";
 pub(crate) const NEED: &str = "firewall";
+/// The need while Windows blocks every incoming connection: no rule helps, only the switch itself.
+pub(crate) const NEED_SWITCH: &str = "firewall-blocks-all";
+/// Windows Security at "Firewall & network protection", where that switch is.
+pub(crate) const PAGE: &str = "windowsdefender://network/";
 /// How old an answer may be: the person can change the firewall in Windows' own settings too.
 const FRESH: Duration = Duration::from_secs(10);
+/// The same while nothing is in the way: every rule is read for an answer, and there are hundreds.
+const FRESH_WHEN_OPEN: Duration = Duration::from_secs(60);
 
 /// The kinds of network: a home or work domain, a private one, a public one.
 const KINDS: [(i32, &str); 3] = [(1, "Domain"), (2, "Private"), (4, "Public")];
 
-static LAST: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Wall {
+    /// No rule lets DeskLink in, or one keeps it out.
+    Rules,
+    /// "Blocks all incoming connections, including those in the list of allowed apps".
+    Switch,
+}
+
+static LAST: Mutex<Option<(Instant, Option<Wall>)>> = Mutex::new(None);
 
 /// What stands in the way of a phone, if anything does, as `state::need` says one.
 pub(crate) fn need() -> Option<Value> {
     let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
-    let closed = match *last {
-        Some((at, closed)) if at.elapsed() < FRESH => closed,
+    let fresh = |wall: Option<Wall>| wall.map_or(FRESH_WHEN_OPEN, |_| FRESH);
+    let wall = match *last {
+        Some((at, wall)) if at.elapsed() < fresh(wall) => wall,
         _ => {
-            let closed = closed();
-            *last = Some((Instant::now(), closed));
-            closed
+            let wall = wall();
+            *last = Some((Instant::now(), wall));
+            wall
         }
     };
-    closed.then(|| {
-        json!({
-            "id": NEED,
-            "on_phone": false,
-            "title": "Windows Firewall keeps your devices out",
-            "detail": "They cannot reach DeskLink on this computer until it is allowed. Windows asks you to confirm.",
-            "button": "Allow",
-        })
-    })
+    let (id, title, detail, button) = match wall? {
+        Wall::Rules => (
+            NEED,
+            "Windows Firewall keeps your devices out",
+            "They cannot reach DeskLink on this computer until it is allowed. Windows asks you to confirm.",
+            "Allow",
+        ),
+        Wall::Switch => (
+            NEED_SWITCH,
+            "Windows blocks all incoming connections",
+            "Your devices cannot reach this computer. In Windows Security, choose the active network and turn off \
+             \u{201c}Blocks all incoming connections\u{201d}.",
+            "Open Windows Security",
+        ),
+    };
+    Some(json!({ "id": id, "on_phone": false, "title": title, "detail": detail, "button": button }))
 }
 
-fn closed() -> bool {
-    let Ok(program) = std::env::current_exe() else {
-        return false;
-    };
+fn wall() -> Option<Wall> {
+    let program = std::env::current_exe().ok()?;
     // Who cannot be asked is not in the way: a wrong warning would never go.
-    let Ok(guarded) = guarded_kinds() else {
-        return false;
-    };
-    let rules = rules();
-    let program = program.to_string_lossy();
-    (guarded.iter()).any(|kind| !lets_in(&rules, &program, kind))
+    let guarded = guarded_kinds().ok()?;
+    in_the_way(&guarded, &rules(), &program.to_string_lossy())
+}
+
+/// What stands between a device and `program` on networks of these kinds, each with whether it blocks everything.
+fn in_the_way(guarded: &[(&str, bool)], rules: &[String], program: &str) -> Option<Wall> {
+    if guarded.iter().any(|(_, all)| *all) {
+        return Some(Wall::Switch);
+    }
+    (guarded.iter())
+        .any(|(kind, _)| !lets_in(rules, program, kind))
+        .then_some(Wall::Rules)
 }
 
 fn rules() -> Vec<String> {
@@ -78,8 +104,8 @@ fn rules() -> Vec<String> {
     all
 }
 
-/// The kinds of the networks this computer is on now, where the firewall is on.
-fn guarded_kinds() -> windows::core::Result<Vec<&'static str>> {
+/// The kinds of the networks this computer is on now where the firewall is on, and whether it blocks everything there.
+fn guarded_kinds() -> windows::core::Result<Vec<(&'static str, bool)>> {
     // SAFETY: plain COM calls. The thread is one of the engine's own, which hold no apartment of another kind.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -88,12 +114,16 @@ fn guarded_kinds() -> windows::core::Result<Vec<&'static str>> {
         KINDS
             .into_iter()
             .filter(|(bit, _)| now & bit != 0)
-            .filter_map(
-                |(bit, name)| match policy.get_FirewallEnabled(NET_FW_PROFILE_TYPE2(bit)) {
-                    Ok(on) => on.as_bool().then_some(Ok(name)),
+            .filter_map(|(bit, name)| {
+                let kind = NET_FW_PROFILE_TYPE2(bit);
+                match policy.get_FirewallEnabled(kind) {
+                    Ok(on) => on.as_bool().then(|| {
+                        let all = policy.get_BlockAllInboundTraffic(kind);
+                        Ok((name, all.is_ok_and(|all| all.as_bool())))
+                    }),
                     Err(error) => Some(Err(error)),
-                },
-            )
+                }
+            })
             .collect()
     }
 }
@@ -140,7 +170,7 @@ pub(crate) fn allow(done: impl FnOnce(&'static str) + Send + 'static) {
                 .and_then(|program| run(&program));
             *LAST.lock().unwrap_or_else(PoisonError::into_inner) = None;
             match asked {
-                Ok(true) if closed() => done(
+                Ok(true) if wall().is_some() => done(
                     "Windows did not take the change. Your organisation or another security program may manage this firewall.",
                 ),
                 Ok(true) => {}
@@ -258,6 +288,21 @@ mod tests {
         assert!(!lets_in(&[rule("Allow", "")], r"C:\other.exe", "Public"));
         let off = rule("Allow", "").replace("TRUE", "FALSE");
         assert!(!lets_in(&[off], APP, "Public"));
+    }
+
+    #[test]
+    fn the_switch_that_blocks_everything_wins_over_a_rule() {
+        let rules = [rule("Allow", "")];
+        assert_eq!(in_the_way(&[("Public", false)], &rules, APP), None);
+        assert_eq!(in_the_way(&[], &[], APP), None);
+        assert_eq!(
+            in_the_way(&[("Private", false)], &[], APP),
+            Some(Wall::Rules)
+        );
+        assert_eq!(
+            in_the_way(&[("Private", false), ("Public", true)], &rules, APP),
+            Some(Wall::Switch)
+        );
     }
 
     #[test]

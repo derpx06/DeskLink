@@ -1,6 +1,8 @@
 //! Opening this computer's screen for a phone on Windows. Windows asks nobody, so DeskLink does: a share starts only
 //! after the person at this computer pressed Allow for that phone.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use gst::prelude::*;
 use windows::core::{IUnknown, Interface};
 
@@ -9,7 +11,9 @@ use crate::core::media::ScreenSource;
 use crate::device_links::webrtc::coordinator::{
     approved_here, start_capture_retrying, Opened, Opening,
 };
-use crate::device_links::webrtc::desktop_session::{PortalStream, LOCKED_HERE};
+use crate::device_links::webrtc::desktop_session::{
+    plain_portal_error, PortalStream, CAPTURE_FAILED, LOCKED_HERE,
+};
 use crate::device_links::webrtc::screen::Held;
 use crate::device_links::webrtc::PeerBackend;
 use crate::platform::Platform;
@@ -30,6 +34,8 @@ pub(crate) fn picture_of(sink: &gst::Element) -> Option<usize> {
 pub(crate) fn resize_picture(sink: &gst::Element, width: u32, height: u32) {
     sink.emit_by_name::<()>("resize", &[&width.max(1), &height.max(1)]);
 }
+
+pub(crate) use super::power::on_time;
 
 /// It comes with GStreamer here.
 pub(crate) fn register_picture_sink() {}
@@ -52,6 +58,26 @@ pub(crate) enum DesktopSource {
     Monitor(Option<usize>),
     /// Windows' own screen in front of it, as the helper sees it for this device (`control`).
     Secure(String),
+}
+
+/// Read the screen the other way (Windows Graphics Capture): Desktop Duplication, the quicker one, would not start.
+/// GStreamer changes over by itself only when Windows calls that one unsupported, not when too many programs use it.
+static OTHER_WAY: AtomicBool = AtomicBool::new(false);
+
+/// How many times Desktop Duplication is tried first: right after a wake-up it often needs a moment.
+const FIRST_WAY_TRIES: u32 = 2;
+
+/// Neither way worked. The usual cause a person can do something about.
+const NO_WAY: &str = "The computer could not start sharing its screen. If it has two graphics chips: open Settings there, \
+     then System, Display, Graphics, add DeskLink, choose Power saving in its options and restart DeskLink.";
+
+/// What the person is told when the share did not start.
+fn why_not(error: String, locked: bool) -> String {
+    if !locked && plain_portal_error(&error) == CAPTURE_FAILED {
+        eprintln!("[DeskLink] The screen could not be read either way: {error}");
+        return NO_WAY.into();
+    }
+    error
 }
 
 /// The mark of [`DesktopSource::Secure`] on its way through the shared code.
@@ -79,6 +105,7 @@ impl DesktopSource {
         let lit = super::power::display_on("Showing this screen on your device")
             .inspect_err(|error| eprintln!("[DeskLink] {error}"))
             .ok();
+        let lit = (lit, on_time());
         let monitor = match self {
             Self::Secure(device) => {
                 let (element, held) = super::control::pictures(&device)?;
@@ -99,6 +126,10 @@ impl DesktopSource {
         let element = source.build().map_err(|error| {
             format!("DeskLink screen capture needs GStreamer d3d11screencapturesrc: {error}")
         })?;
+        // Not there on a Windows that has no such capture (before 10 1903).
+        if OTHER_WAY.load(Ordering::Acquire) && element.has_property("capture-api", None) {
+            element.set_property_from_str("capture-api", "wgc");
+        }
         Ok(Frames {
             element,
             held: Some(Box::new(lit)),
@@ -172,7 +203,11 @@ pub(crate) fn open_screen(opening: &Opening) -> Result<Opened, String> {
     let desk = WindowsDesktop::open()?;
     let screen = desk.screen().stream(0);
     // Right after a display change or a wake-up Windows refuses to duplicate the screen for a moment.
+    OTHER_WAY.store(false, Ordering::Release);
     start_capture_retrying(cancel, std::thread::sleep, |attempt| {
+        if attempt > FIRST_WAY_TRIES {
+            OTHER_WAY.store(true, Ordering::Release);
+        }
         let start = if attempt == 1 {
             <dyn PeerBackend>::start_desktop_screen_capture
         } else {
@@ -186,7 +221,8 @@ pub(crate) fn open_screen(opening: &Opening) -> Result<Opened, String> {
             screen.height,
             request,
         )
-    })?;
+    })
+    .map_err(|error| why_not(error, crate::desktop_env::locked()))?;
     Ok(Opened {
         portal: Box::new(desk),
         width: screen.width,
@@ -216,6 +252,16 @@ mod tests {
                 .as_deref(),
             Some(NO_EXTEND)
         );
+    }
+
+    #[test]
+    fn a_screen_that_cannot_be_read_is_told_with_what_to_do() {
+        let failed = || "Failed to sync state with parent".to_string();
+        assert_eq!(why_not(failed(), false), NO_WAY);
+        // Not turned into the plain words again on its way to the device.
+        assert_eq!(plain_portal_error(NO_WAY), NO_WAY);
+        assert_eq!(why_not(failed(), true), failed(), "it waits for the lock");
+        assert_eq!(why_not(NO_SCREEN.into(), false), NO_SCREEN);
     }
 
     /// Meanwhile `powercfg /requests`, as administrator, names this program under DISPLAY, and no longer afterwards.

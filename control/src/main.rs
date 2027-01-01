@@ -29,6 +29,10 @@ mod device_links {
     pub mod packet {
         pub use desklink_core::packet::*;
     }
+    /// The app's way to the phone. The helper has none: it tells the app (`refused`).
+    pub mod desk_features {
+        pub(crate) fn send(_: &str, _: &super::packet::NetworkPacket) {}
+    }
     pub mod webrtc {
         pub(crate) use crate::desktop_session;
     }
@@ -53,3 +57,46 @@ fn main() {
 
 #[cfg(not(windows))]
 fn main() {}
+
+#[cfg(test)]
+mod tests {
+    /// Every file this program is made of, whoever else uses it.
+    const MADE_OF: [&str; 15] = [
+        include_str!("main.rs"),
+        include_str!("link.rs"),
+        include_str!("pipe.rs"),
+        include_str!("wire.rs"),
+        include_str!("os/mod.rs"),
+        include_str!("os/desktops.rs"),
+        include_str!("os/helper.rs"),
+        include_str!("os/lid.rs"),
+        include_str!("os/service.rs"),
+        include_str!("os/setup.rs"),
+        include_str!("os/store.rs"),
+        include_str!("../../engine/src/os/windows/input.rs"),
+        include_str!("../../engine/src/os/windows/screens.rs"),
+        include_str!("../../src/device_links/relay_link/crypto.rs"),
+        include_str!("../../src/device_links/webrtc/desktop_session.rs"),
+    ];
+
+    const HELPER_3: &str = "c6f056c905cc73e23e9d70b11063efa4c1162895a7c7441cecede369314f085e";
+
+    /// A changed helper with the old number would never reach a computer that has one: nobody would be asked to renew it.
+    #[test]
+    fn a_changed_helper_has_a_new_number() {
+        let mut all = String::new();
+        for file in MADE_OF {
+            let file = file.replace("\r\n", "\n");
+            // The tests are not in it.
+            all += file.split("\n#[cfg(test)]\nmod ").next().unwrap_or(&file);
+        }
+        let now: String = openssl::sha::sha256(all.as_bytes())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(
+            now, HELPER_3,
+            "the helper has changed: raise HELPER in wire.rs if the one with this number was released, then pin {now} here"
+        );
+    }
+}

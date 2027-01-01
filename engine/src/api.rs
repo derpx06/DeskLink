@@ -243,6 +243,7 @@ fn main_thread(main: glib::MainLoop) -> Result<mpsc::Sender<()>, String> {
                     crate::sending::follow(daemon);
                 }
             });
+            crate::guard("health", false, report_health);
             glib::ControlFlow::Continue
         });
         glib::timeout_add_seconds_local(60, || {
@@ -261,6 +262,19 @@ fn main_thread(main: glib::MainLoop) -> Result<mpsc::Sender<()>, String> {
         .recv()
         .map_err(|_| "DeskLink could not start: its main loop is taken".to_string())?;
     Ok(begin)
+}
+
+/// A finished system check may change what works here: the devices hear it. Whether they were told.
+fn report_health() -> bool {
+    use crate::device_links::permissions::health::{publish_ui, UiFacts};
+    let changed = publish_ui(UiFacts {
+        extension_off: false, // GNOME's alone
+        probes: crate::platform::generation(),
+    });
+    if changed {
+        crate::device_links::desk_features::push_settings();
+    }
+    changed
 }
 
 pub(crate) fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Result<(), String> {
@@ -395,6 +409,11 @@ fn answer(call: Call) -> Result<Value, String> {
             crate::updates::seen(visible, move |message| tell(say, &message));
             glib::MainContext::default().invoke(crate::ticker::nudge_all);
         }
+        // The open window was minimised, or is back: how often to look. It was not closed, so no popup comes with it.
+        "watched" => {
+            daemon::set_ui_visible(with(call.with)?);
+            glib::MainContext::default().invoke(crate::ticker::nudge_all);
+        }
         // The window was closed, and DeskLink goes on.
         "closed" => {
             if let Some(message) = present::messages::first_hide(&config::desklink_config_root()) {
@@ -436,6 +455,10 @@ fn answer(call: Call) -> Result<Value, String> {
                     );
                 });
                 return Ok(Value::Null);
+            }
+            #[cfg(windows)]
+            if id == crate::os::firewall::NEED_SWITCH {
+                return Ok(json!({ "open": crate::os::firewall::PAGE }));
             }
             // Allowed anew for one device, the helper is the new one for all of them.
             #[cfg(windows)]
@@ -784,6 +807,18 @@ fn answer(call: Call) -> Result<Value, String> {
 mod tests {
     use super::*;
     use crate::device_links::daemon::DaemonEvent;
+
+    /// A permission given to DeskLink while a device is connected: the new check goes out, once.
+    #[test]
+    fn a_finished_system_check_is_reported_once() {
+        let _held = crate::platform::TEST_REPORT
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        crate::platform::set_report_for_tests(Vec::new());
+        assert!(report_health());
+        assert!(!report_health(), "nothing changed since");
+        crate::platform::clear_report_for_tests();
+    }
 
     /// The words the window sends are the engine's own command names: a renamed command fails here, not in a window.
     #[test]

@@ -31,6 +31,8 @@ pub(crate) struct Wanted {
     tag: Option<String>,
     /// Of the to-dos: "open", "done" or "all".
     tasks: String,
+    /// No more cards than this; all of them without it.
+    limit: Option<usize>,
 }
 
 pub(crate) fn list(daemon: &DaemonHandle, wanted: &Wanted) -> Value {
@@ -89,7 +91,7 @@ pub(crate) fn list(daemon: &DaemonHandle, wanted: &Wanted) -> Value {
         "tag": tag,
         "none": { "title": none, "words": words },
         "copies": { "same": same, "different": different },
-        "cards": if view.is_items() { Vec::new() } else { shown.iter().filter(found).map(|note| card(note, &kept, now)).collect() },
+        "cards": if view.is_items() { Vec::new() } else { shown.iter().filter(found).take(wanted.limit.unwrap_or(usize::MAX)).map(|note| card(note, &kept, now)).collect() },
         "tasks": if view == View::Tasks { tasks(&shown, &wanted.tasks, &query) } else { Vec::new() },
         "reminders": if view == View::Reminders { reminders(&all, &kept, &query, now) } else { Vec::new() },
     })
@@ -266,6 +268,12 @@ pub(crate) enum Do {
     RetryFiles,
 }
 
+/// Keeps `r`, still told and snoozed when its time did not change.
+fn remind(kept: &mut local::Local, id: &str, mut r: reminder::Reminder, now: i64) {
+    r.keep_told(kept.reminder(id).as_ref(), now);
+    kept.set_reminder(id, Some(r));
+}
+
 /// The answer: the new note's id, the version saved, what was attached.
 pub(crate) fn act(what: Do) -> Result<Value, String> {
     let now = now_secs();
@@ -334,7 +342,7 @@ pub(crate) fn act(what: Do) -> Result<Value, String> {
             if let Some(problem) = reminder::problem(&r, now) {
                 return Err(problem.into());
             }
-            local::change(|kept| kept.set_reminder(&id, Some(r)));
+            local::change(|kept| remind(kept, &id, r, now));
         }
         Do::Attach(id, path, name) => {
             let mut file =
@@ -765,6 +773,40 @@ mod tests {
         let edit = change("one\n- [ ] two", 1, 1, Change::Tick(1));
         assert_eq!(edit["text"], "- [x] two");
         assert_eq!((&edit["from"], &edit["to"]), (&json!(1), &json!(1)));
+    }
+
+    #[test]
+    fn a_window_asks_for_all_cards_or_a_few() {
+        let read = |asked: &str| serde_json::from_str::<Wanted>(asked).unwrap().limit;
+        assert_eq!(read(r#"{"view":"all"}"#), None);
+        assert_eq!(read(r#"{"view":"all","limit":3}"#), Some(3));
+    }
+
+    /// A daily reminder whose words change does not ring again for today, and
+    /// a snoozed one stays snoozed.
+    #[test]
+    fn saving_a_reminder_with_other_words_rings_nothing_again() {
+        let (start, now) = (1_000_000, 1_000_000 + 3 * 86_400 + 60);
+        let mut daily = reminder::Reminder::new(start);
+        daily.repeat = reminder::Repeat::Daily;
+        let mut kept = local::Local::default();
+        remind(&mut kept, "n", daily.clone(), now);
+        let tz = TimeZone::utc();
+        assert_eq!(
+            reminder::due(&kept.reminder("n").unwrap(), &tz, now),
+            None,
+            "times before it was set were never missed"
+        );
+        kept.with_reminder("n", |r| reminder::snooze(r, now, 10));
+        let snoozed = kept.reminder("n").unwrap();
+        daily.text = "Other words".into();
+        remind(&mut kept, "n", daily, now + 5);
+        let saved = kept.reminder("n").unwrap();
+        assert_eq!(saved.text, "Other words");
+        assert_eq!(
+            (saved.notified, saved.snooze),
+            (snoozed.notified, snoozed.snooze)
+        );
     }
 
     #[test]

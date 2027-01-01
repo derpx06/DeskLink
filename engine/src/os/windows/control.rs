@@ -18,6 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use super::registry;
 use crate::device_links::config::files::config_dir;
 use crate::device_links::packet::{NetworkPacket, PACKET_TYPE_CONTROL};
+use crate::device_links::webrtc::desktop_session::tell_peer;
 use crate::platform::FullControl;
 
 #[path = "../../../../control/src/pipe.rs"]
@@ -104,6 +105,17 @@ fn tell_phone(device: &str, step: &str) {
     to_phone(device, Map::from_iter([("k".to_string(), json!(step))]));
 }
 
+/// What the device is told when the helper left its input out (`refused`). A reason of a later helper says nothing here.
+fn why_refused(reason: &str) -> Option<&'static str> {
+    Some(match reason {
+        "late" => "The connection was slow, so your click or key reached the computer too late and was left out. Try again.",
+        "many" => "Too much input came at once, so some of it was left out. Try again.",
+        "changed" => "The screen on your computer had just changed, so your click or key was left out. Look at it, then try again.",
+        "windows" => "Windows did not take your click or key. Try again.",
+        _ => return None,
+    })
+}
+
 impl Line {
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -187,6 +199,13 @@ impl Line {
             state.secure = Some(secure);
             if !secure {
                 state.picture = None;
+            }
+        } else if message.get("picture") == Some(&Value::Bool(false)) {
+            // Shown on, an old picture would pass for what is there: without one the share says that it stopped.
+            self.state().picture = None;
+        } else if let Some(reason) = message.get("refused").and_then(Value::as_str) {
+            if let Some(why) = why_refused(reason) {
+                tell_peer(&self.device, why);
             }
         }
     }
@@ -435,6 +454,10 @@ pub(crate) fn tell_owed() {
                 pause = (pause * 2).min(Duration::from_secs(30));
             }
             TELLING.store(false, Ordering::Release);
+            // Owed since the last look: whoever added it saw this still running.
+            if !owed().is_empty() {
+                tell_owed();
+            }
         });
 }
 
@@ -545,16 +568,16 @@ fn turn_on(device: &str, name: &str, waiting: impl FnOnce()) -> Result<(), Strin
 }
 
 /// While it lives, closing the lid does nothing. Only with full control on, for only the helper may change that.
-pub(super) struct LidOpen(Arc<AtomicBool>);
+pub(super) struct LidOpen(Arc<(Mutex<bool>, Condvar)>);
 
 pub(super) fn lid_open() -> LidOpen {
-    let over = Arc::new(AtomicBool::new(false));
+    let over = Arc::new((Mutex::new(false), Condvar::new()));
     let seen = Arc::clone(&over);
     let _ = std::thread::Builder::new()
         .name("desklink-lid".into())
         .spawn(move || {
             let mut held: Option<Pipe> = None;
-            while !seen.load(Ordering::Acquire) {
+            loop {
                 // Asked again and again: the helper may have been started anew, or turned on only now.
                 let there = held.as_mut().is_some_and(|pipe| {
                     wire::write(pipe, &Frame::Message(json!({ "awake": true }))).is_ok()
@@ -565,11 +588,13 @@ pub(super) fn lid_open() -> LidOpen {
                         wire::write(&mut pipe, &Frame::Message(json!({ "awake": true }))).is_ok()
                     });
                 }
-                for _ in 0..50 {
-                    if seen.load(Ordering::Acquire) {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(100));
+                let over = seen.0.lock().unwrap_or_else(PoisonError::into_inner);
+                let (over, _) = seen
+                    .1
+                    .wait_timeout_while(over, Duration::from_secs(5), |over| !*over)
+                    .unwrap_or_else(PoisonError::into_inner);
+                if *over {
+                    break;
                 }
             }
         });
@@ -578,7 +603,8 @@ pub(super) fn lid_open() -> LidOpen {
 
 impl Drop for LidOpen {
     fn drop(&mut self) {
-        self.0.store(true, Ordering::Release);
+        *self.0 .0.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        self.0 .1.notify_all();
     }
 }
 
@@ -687,5 +713,62 @@ fn feed(line: &Line, into: &gst::Element, over: &AtomicBool) {
         (sent, at) = (picture.number, Instant::now());
         let buffer = gst::Buffer::from_slice(Bytes(picture.pixels));
         let _ = into.emit_by_name::<gst::FlowReturn>("push-buffer", &[&buffer]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn a_line() -> Line {
+        Line {
+            device: "somebody".into(),
+            shares: AtomicUsize::new(1),
+            state: Mutex::default(),
+            news: Condvar::new(),
+            writing: Mutex::new(()),
+            over: AtomicBool::new(false),
+        }
+    }
+
+    #[test]
+    fn a_helper_that_cannot_see_ends_the_old_picture() {
+        let line = a_line();
+        line.heard(json!({ "secure": true }));
+        line.state().picture = Some(Picture {
+            width: 1,
+            height: 1,
+            pixels: Arc::new(vec![0; 4]),
+            number: 1,
+        });
+        // What a later helper may say changes nothing.
+        line.heard(json!({ "something": "new" }));
+        assert!(line.state().picture.is_some());
+        line.heard(json!({ "picture": false }));
+        assert!(line.state().picture.is_none());
+        assert_eq!(line.state().secure, Some(true));
+    }
+
+    #[test]
+    fn each_reason_the_helper_gives_has_words() {
+        let helper = include_str!("../../../../control/src/os/helper.rs");
+        for reason in ["late", "many", "changed", "windows"] {
+            assert!(helper.contains(&format!("\"{reason}\"")), "{reason}");
+            assert!(why_refused(reason).is_some(), "{reason}");
+        }
+        assert!(why_refused("damaged").is_none());
+    }
+
+    #[test]
+    fn the_lid_is_let_go_at_once() {
+        let lid = lid_open();
+        let kept = Arc::downgrade(&lid.0);
+        std::thread::sleep(Duration::from_millis(100));
+        drop(lid);
+        let until = Instant::now() + Duration::from_secs(3);
+        while kept.strong_count() > 0 {
+            assert!(Instant::now() < until, "the thread still waits");
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 }
