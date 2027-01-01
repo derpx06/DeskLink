@@ -179,7 +179,8 @@ fn no_label_is_all_in_capitals() {
     for file in files {
         let text = std::fs::read_to_string(&file).unwrap();
         for (line, literal) in shown_strings(&text) {
-            if shouts(&literal) {
+            // (A test contact's card is not words.)
+            if shouts(&literal) && !literal.starts_with("BEGIN:VCARD") {
                 found.push(format!("{}:{line}: {literal}", file.display()));
             }
         }

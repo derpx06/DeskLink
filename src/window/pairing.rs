@@ -142,14 +142,22 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
         .build();
     // The board has the window's sidebar greyed out beside the page; it gives
     // way when the window is narrow.
-    let side = ghost_sidebar();
+    // Scrolled only so that a short window may cut this picture, not the page.
+    let side = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::External)
+        .propagate_natural_width(true)
+        .can_target(false)
+        .focusable(false)
+        .child(&ghost_sidebar())
+        .build();
     let layout = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     layout.append(&side);
     layout.append(&ground);
     let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
         adw::BreakpointConditionLengthType::MaxWidth,
         760.0,
-        adw::LengthUnit::Px,
+        adw::LengthUnit::Sp,
     ));
     narrow.add_setter(&side, "visible", Some(&false.to_value()));
     // Phone-narrow: the two buttons side by side are wider than the window.
@@ -157,7 +165,7 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
     let phone = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
         adw::BreakpointConditionLengthType::MaxWidth,
         480.0,
-        adw::LengthUnit::Px,
+        adw::LengthUnit::Sp,
     ));
     phone.add_setter(&side, "visible", Some(&false.to_value()));
     phone.add_setter(
@@ -577,7 +585,7 @@ impl DesklinkWindow {
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
             620.0,
-            adw::LengthUnit::Px,
+            adw::LengthUnit::Sp,
         ));
         narrow.add_setter(
             &layout,
@@ -587,16 +595,18 @@ impl DesklinkWindow {
         let bin = adw::BreakpointBin::builder()
             .width_request(280)
             .height_request(280)
-            .child(&layout)
+            // Inside the bin: a bin says it needs only its own request, so a
+            // scroller around it cuts what is taller instead of scrolling.
+            .child(
+                &gtk::ScrolledWindow::builder()
+                    .hscrollbar_policy(gtk::PolicyType::Never)
+                    .propagate_natural_height(true)
+                    .child(&layout)
+                    .build(),
+            )
             .build();
         bin.add_breakpoint(narrow);
-        dialog.set_child(Some(
-            &gtk::ScrolledWindow::builder()
-                .hscrollbar_policy(gtk::PolicyType::Never)
-                .propagate_natural_height(true)
-                .child(&bin)
-                .build(),
-        ));
+        dialog.set_child(Some(&bin));
 
         // The address follows the code (it comes from the daemon a moment
         // after the dialog opens).

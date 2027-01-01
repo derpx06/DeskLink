@@ -36,7 +36,7 @@ use crate::platform::Level;
 use crate::shell_dbus::ExtensionStatus;
 
 /// The page's column, px.
-const COLUMN: i32 = 720;
+const COLUMN: i32 = ui_kit::page_frame::LIST_MAX;
 
 /// Shows the rows a search finds.
 type Filter = Rc<dyn Fn(&str)>;
@@ -1080,6 +1080,9 @@ fn page(daemon: &DaemonHandle, device: &DeviceView, rows: &[Row]) -> (adw::Clamp
     let clamp = adw::Clamp::builder()
         .maximum_size(COLUMN)
         .tightening_threshold(COLUMN)
+        // The list's edge under the title's first letter.
+        .margin_start(14)
+        .margin_end(14)
         .child(&column)
         .build();
     clamp.set_widget_name("everything-page");
@@ -1136,6 +1139,8 @@ fn ensure_search(win: &DesklinkWindow) -> Option<gtk::SearchEntry> {
                     .build(),
             ));
             bar.connect_entry(&entry);
+            // Open from the start: the way to find one of many rows is not itself hidden.
+            bar.set_search_mode(true);
             // Closed: nothing stays filtered.
             bar.connect_search_mode_enabled_notify({
                 let entry = entry.downgrade();

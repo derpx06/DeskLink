@@ -1647,6 +1647,7 @@ impl Page {
         );
         super::transfers::mark_compact(&add);
         add.add_css_class("dl-round-add");
+        add.set_valign(gtk::Align::Center);
         add.set_tooltip_text(Some("New note (Ctrl+N)"));
         // Grid or list: a two-button segmented switch, an icon each.
         let mode_grid = ui_kit::segment_icon("desklink-grid-view-symbolic", "Grid view");

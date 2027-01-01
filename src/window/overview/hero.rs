@@ -92,7 +92,7 @@ fn status_row(device: &DeviceView) -> gtk::Box {
         );
         let charging = battery.is_charging && live;
         let words = if charging {
-            format!("{}% · CHARGING", battery.current_charge)
+            format!("{}% · Charging", battery.current_charge)
         } else {
             format!("{}%", battery.current_charge)
         };

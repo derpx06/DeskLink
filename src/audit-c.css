@@ -32,8 +32,13 @@ button.dl-btn.dl-btn-primary.dl-side-send:not(:disabled) { box-shadow: 0 10px 22
 /* ── Palette ───────────────────────────────────────────────────────────── */
 /* No field box in the head: the typed line, a hairline under it. */
 .dl-palette-head { padding: 14px 16px; border-bottom: 1px solid @dl_hairline; }
-.dl-palette-head entry:focus-within, .dl-palette-head searchentry:focus-within,
-.dl-palette-head entry, .dl-palette-head searchentry { outline: none; box-shadow: none; border-color: transparent; }
+.dl-palette-head .dl-search, .dl-palette-head .dl-search:hover, .dl-palette-head .dl-search:focus-within {
+  padding: 0 4px;
+  background: none;
+  outline: none;
+  box-shadow: none;
+}
+.dl-palette-head .dl-search > image:first-child { -gtk-icon-size: 20px; }
 .dl-palette-scope { font-family: "Geist Mono", monospace; font-size: 0.86em; }
 .dl-palette-foot { padding: 12px 22px; }
 
