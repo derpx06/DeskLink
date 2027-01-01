@@ -319,13 +319,13 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="about_whats_new">What\'s new in %s</string>
     <string name="about_whats_new_show">Tap to see the changes</string>
     <string-array name="about_whats_new_items">
-        <item>Pairs with Windows computers as well as Linux ones.</item>
-        <item>Pairing by code is safer, and both people confirm it. Update DeskLink on the computer too.</item>
-        <item>Home-screen widgets in the app\'s own colours and type.</item>
-        <item>Files that are moving are one calm card, with a row for each.</item>
-        <item>Find my phone: stop the ring with the power button or a volume button, without unlocking.</item>
-        <item>A permission you allow is noticed at once.</item>
-        <item>With two computers, Home and Notes show the notes of the one you picked.</item>
+        <item>A new app icon, in DeskLink\'s own colours.</item>
+        <item>Screen sharing is smoother, and steadier on weak Wi-Fi.</item>
+        <item>A short Wi-Fi drop no longer ends a share.</item>
+        <item>The keyboard opens only for a tap in a text field on the computer.</item>
+        <item>The pairing code is always in view, also on a phone on its side.</item>
+        <item>Search shows its best match first.</item>
+        <item>Files carry on after a bad moment.</item>
     </string-array>
     <string name="about_report_problem">Report a problem</string>
     <string name="about_report_problem_summary">Opens the issue list on GitHub</string>
