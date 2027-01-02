@@ -4,6 +4,7 @@
 //! Sibling edges: `encoder` (start bitrate, setting the encoder's bitrate).
 
 use super::super::beside::{self, Queue};
+use super::load::{Load, Rate, Steady};
 use super::pace::{arrivals, Line, Pace, EVERY};
 use super::*;
 
@@ -306,7 +307,7 @@ const SILENCE: std::time::Duration = std::time::Duration::from_millis(600);
 
 /// Once a second, reads the phone's receiver reports from `webrtcbin` stats
 /// and steers the encoder's bitrate, then the frame rate through
-/// `videorate`'s `max-rate` (no caps pin the rate, so nothing has to
+/// [`Rate`] (no caps pin the rate, so nothing has to
 /// renegotiate). Debug builds log a stats line every 2 s. Holds only weak
 /// references, so it ends with the pipeline; the returned flag ends it with
 /// the capture.
@@ -314,7 +315,7 @@ const SILENCE: std::time::Duration = std::time::Duration::from_millis(600);
 pub(super) fn spawn_bitrate_controller(
     webrtcbin: &gst::Element,
     encoder: &gst::Element,
-    rate: &gst::Element,
+    rate: Arc<Rate>,
     filter: &gst::Element,
     full_fps: i32,
     chain_stats: ChainStats,
@@ -323,10 +324,11 @@ pub(super) fn spawn_bitrate_controller(
     pace: Arc<Pace>,
 ) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
-    let (webrtcbin, encoder, rate, filter, flag) = (
+    let load = Load::default();
+    load.watch(encoder);
+    let (webrtcbin, encoder, filter, flag) = (
         webrtcbin.downgrade(),
         encoder.downgrade(),
-        rate.downgrade(),
         filter.downgrade(),
         Arc::clone(&stop),
     );
@@ -336,6 +338,8 @@ pub(super) fn spawn_bitrate_controller(
             let mut bitrate = START_BITRATE;
             let mut fps = full_fps;
             let mut streak = 0;
+            let mut steady = Steady::new(full_fps);
+            let mut held = full_fps;
             let mut baseline_ms = f64::MAX;
             let mut tick = 0u64;
             let mut last_bytes = None;
@@ -346,7 +350,6 @@ pub(super) fn spawn_bitrate_controller(
             let mut governor = Governor::new();
             let mut up_streak = 0u32;
             let mut quantizer = max_quantizer_for(START_BITRATE);
-            let mut cap = fps_cap_for(bitrate, full_fps);
             let mut before: Option<Totals> = None;
             let mut line = Line::new(START_BITRATE);
             let mut last_arrivals = None;
@@ -400,12 +403,12 @@ pub(super) fn spawn_bitrate_controller(
                     }
                 }
                 tick += 1;
+                let even = steady.step(load.take());
                 // S3: the capture was told the phone is on the LAN (the encoder already
                 // runs at the seeded rate); the controller's own state follows.
                 if tick == 1 && last_arrivals.is_none() && on_lan.load(Ordering::Relaxed) {
                     bitrate = seeded_start_bitrate(bitrate, true);
                     quantizer = max_quantizer_for(bitrate);
-                    cap = fps_cap_for(bitrate, full_fps);
                 }
                 let (Some(webrtcbin), Some(encoder)) = (webrtcbin.upgrade(), encoder.upgrade())
                 else {
@@ -448,13 +451,11 @@ pub(super) fn spawn_bitrate_controller(
                     pace.set(f64::from(bitrate) * 2.5);
                 }
                 let next = next_fps(fps, full_fps, bitrate, report.loss, &mut streak);
-                let capped = next.min(fps_cap_for(bitrate, full_fps));
-                if next != fps || capped != cap {
-                    fps = next;
-                    cap = capped;
-                    if let Some(rate) = rate.upgrade() {
-                        set_if_present(&rate, "max-rate", &cap.to_string());
-                    }
+                fps = next;
+                let hold = next.min(fps_cap_for(bitrate, full_fps)).min(even);
+                if hold != held {
+                    held = hold;
+                    rate.set(held);
                 }
                 let wanted_quantizer = max_quantizer_for(bitrate);
                 if wanted_quantizer != quantizer {
@@ -469,7 +470,7 @@ pub(super) fn spawn_bitrate_controller(
                     // first line of a second share counted the first one too.
                     let kbps = bytes_sent.saturating_sub(last_bytes.unwrap_or(bytes_sent)) * 8 / 2 / 1000;
                     debug_log!(
-                        "[DeskLink] screen-stats: sent {kbps} kbps, target {} kbps, fps cap {fps}, loss {:.1}%, rtt {} ms, jitter {} ms, {}",
+                        "[DeskLink] screen-stats: sent {kbps} kbps, target {} kbps, fps cap {held}, loss {:.1}%, rtt {} ms, jitter {} ms, {}",
                         bitrate / 1000,
                         report.loss * 100.0,
                         report.rtt_ms.map_or("?".to_string(), |rtt| format!("{rtt:.1}")),
@@ -665,6 +666,27 @@ pub(super) struct ChainStats {
     /// Since the last line, per frame: from its capture to the encoder, in the encoder, sending the one before
     /// (µs each), and its bytes. Uneven steps are what the phone's jitter buffer has to wait out.
     steps: Arc<Mutex<[Step; 4]>>,
+    /// The time between two pictures as captured, as offered to the queue and as encoded: where they become uneven.
+    beats: Arc<Mutex<[Beat; 3]>>,
+}
+
+/// When the last one was (µs), how many gaps there were, their sum and the sum of their squares (ms).
+#[derive(Clone, Copy, Default)]
+struct Beat(Option<u64>, f64, f64, f64);
+
+impl Beat {
+    fn add(&mut self, at: u64) {
+        if let Some(last) = self.0.replace(at) {
+            let gap = at.saturating_sub(last) as f64 / 1000.0;
+            *self = Self(self.0, self.1 + 1.0, self.2 + gap, self.3 + gap * gap);
+        }
+    }
+
+    /// How far the gaps are from being even, in ms.
+    fn spread(self) -> f64 {
+        let (n, mean) = (self.1.max(1.0), self.2 / self.1.max(1.0));
+        (self.3 / n - mean * mean).max(0.0).sqrt()
+    }
 }
 
 /// How many, their sum and the largest.
@@ -708,10 +730,16 @@ impl ChainStats {
                 gst::PadProbeReturn::Ok
             });
         }
+        let start = std::time::Instant::now();
         if let Some(pad) = queue_sink {
-            let offered = Arc::clone(&self.offered);
-            pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+            let (offered, beats) = (Arc::clone(&self.offered), Arc::clone(&self.beats));
+            pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
                 offered.fetch_add(1, Ordering::Relaxed);
+                let captured = info.buffer().and_then(|buffer| buffer.pts());
+                if let (Ok(mut beats), Some(captured)) = (beats.lock(), captured) {
+                    beats[0].add(captured.useconds());
+                    beats[1].add(start.elapsed().as_micros() as u64);
+                }
                 gst::PadProbeReturn::Ok
             });
         }
@@ -719,10 +747,13 @@ impl ChainStats {
             return;
         };
         let (encoded, keyframes) = (Arc::clone(&self.encoded), Arc::clone(&self.keyframes));
-        let steps = Arc::clone(&self.steps);
+        let (steps, beats) = (Arc::clone(&self.steps), Arc::clone(&self.beats));
         pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
             if let Some(gst::PadProbeData::Buffer(buffer)) = &info.data {
                 encoded.fetch_add(1, Ordering::Relaxed);
+                if let Ok(mut beats) = beats.lock() {
+                    beats[2].add(start.elapsed().as_micros() as u64);
+                }
                 if let (Ok(entered), Ok(mut steps)) = (entered.lock(), steps.lock()) {
                     steps[1].add(entered.elapsed().as_micros() as u64);
                     steps[3].add(buffer.size() as u64);
@@ -753,8 +784,20 @@ impl ChainStats {
             .lock()
             .map(|mut steps| std::mem::take(&mut *steps))
             .unwrap_or_default();
+        let beats = self
+            .beats
+            .lock()
+            .map(|mut beats| {
+                let now = *beats;
+                beats
+                    .iter_mut()
+                    .for_each(|beat| *beat = Beat(beat.0, 0.0, 0.0, 0.0));
+                now
+            })
+            .unwrap_or_default();
+        let [captured, offered, encoded] = beats.map(Beat::spread);
         format!(
-            "wait {} encode {} send {} ms, {} KB, offered {} encoded {} keyframes {} key requests {}",
+            "wait {} encode {} send {} ms, uneven {captured:.0}/{offered:.0}/{encoded:.0} ms, {} KB, offered {} encoded {} keyframes {} key requests {}",
             wait.line(),
             encode.line(),
             send.line(),

@@ -210,7 +210,16 @@ fn start(say: Say) -> Result<(), String> {
     crate::platform::start();
     crate::platform::Platform::current().pty.start_server();
     #[cfg(windows)]
-    crate::os::control::tell_owed();
+    {
+        crate::os::control::tell_owed();
+        crate::os::explorer::serve(move |device, files| {
+            if let Some(engine) = ENGINE.get() {
+                crate::sending::send(&engine.daemon, device, files, move |message| {
+                    tell(say, &message)
+                });
+            }
+        });
+    }
     let _ = begin.send(());
     crate::update::start();
     spawn("desklink-housekeeping", || {

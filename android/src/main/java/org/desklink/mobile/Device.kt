@@ -1009,8 +1009,11 @@ class Device : PacketReceiver {
 
     fun updateDeviceInfo(newDeviceInfo: DeviceInfo): Boolean {
         var hasChanges = false
-        if (deviceInfo.name != newDeviceInfo.name || deviceInfo.type != newDeviceInfo.type || deviceInfo.protocolVersion != newDeviceInfo.protocolVersion) {
+        // A peer that says no version keeps the one it said last.
+        val newAppVersion = newDeviceInfo.appVersion ?: deviceInfo.appVersion
+        if (deviceInfo.name != newDeviceInfo.name || deviceInfo.type != newDeviceInfo.type || deviceInfo.protocolVersion != newDeviceInfo.protocolVersion || deviceInfo.appVersion != newAppVersion) {
             hasChanges = true
+            deviceInfo.appVersion = newAppVersion
             deviceInfo.name = newDeviceInfo.name
             deviceInfo.type = newDeviceInfo.type
             deviceInfo.protocolVersion = newDeviceInfo.protocolVersion

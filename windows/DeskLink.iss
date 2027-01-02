@@ -38,6 +38,8 @@ WizardSmallImageFile=
 SetupIconFile=DeskLink\Assets\DeskLink.ico
 UninstallDisplayIcon={app}\DeskLink.exe
 UninstallDisplayName=DeskLink
+; Tells Windows that icons changed: after an update the taskbar kept the old one.
+ChangesAssociations=yes
 ; Not Windows' own way of closing programs: it gives up at once on one that is just ending, and the update with it. See
 ; PrepareToInstall and MakeRoom. The terminals' helper is left alone: shared terminals go on through an update.
 CloseApplications=no
@@ -75,6 +77,8 @@ Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs crea
 [Icons]
 ; Under the name the program gives itself (Program.cs): Windows' media controls and notifications take name and icon from here.
 Name: "{autoprograms}\DeskLink"; Filename: "{app}\DeskLink.exe"; WorkingDir: "{app}"; AppUserModelID: "DeskLink.DeskLink"; Comment: "Your phone and this computer, together"
+; Once: an update does not bring back one that was deleted.
+Name: "{autodesktop}\DeskLink"; Filename: "{app}\DeskLink.exe"; WorkingDir: "{app}"; AppUserModelID: "DeskLink.DeskLink"; Comment: "Your phone and this computer, together"; Check: IsNew
 
 [Registry]
 ; DeskLink can be chosen for telephone links ("Pick an app"); it is nobody's choice until they make it.
@@ -101,13 +105,18 @@ Filename: "{app}\DeskLink.exe"; Flags: nowait skipifnotsilent; Check: WasAsked; 
 var
   { Set when the files begin to be replaced: the app's folder, and the one in it where the version that was here waits. }
   App, Before: String;
-  WasOpen, Finished: Boolean;
+  WasOpen, WasThere, Finished: Boolean;
 
 function GetWindowThreadProcessId(Wnd: HWND; var Id: DWORD): DWORD; external 'GetWindowThreadProcessId@user32.dll stdcall';
 function OpenProcess(Access: DWORD; Inherit: BOOL; Id: DWORD): THandle; external 'OpenProcess@kernel32.dll stdcall';
 function WaitForSingleObject(What: THandle; Time: DWORD): DWORD; external 'WaitForSingleObject@kernel32.dll stdcall';
 function TerminateProcess(Process: THandle; Code: UINT): BOOL; external 'TerminateProcess@kernel32.dll stdcall';
 function CloseHandle(What: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
+
+function IsNew: Boolean;
+begin
+  Result := not WasThere;
+end;
 
 { `/OPEN` with a silent start: a person asked for it (install.ps1), so the window opens at the end. }
 function WasAsked: Boolean;
@@ -180,6 +189,8 @@ var
   Process: THandle;
 begin
   Result := '';
+  { Asked now: Setup writes its uninstaller before everything else. }
+  WasThere := FileExists(ExpandConstant('{app}\unins000.exe'));
   Tray := FindWindowByClassName('DeskLink.Tray');
   if (Tray = 0) or (GetWindowThreadProcessId(Tray, Id) = 0) then Exit;
   WasOpen := True;
@@ -435,7 +446,7 @@ var
   Helper: String;
   Ended: Integer;
 begin
-  if not RegKeyExists(HKLM64, 'SOFTWARE\DeskLink\Control') then Exit;
+  if not RegKeyExists(HKLM64, 'SOFTWARE\DeskLink\Control') and not DirExists(ExpandConstant('{commonpf64}\DeskLink Control')) then Exit;
   Helper := ExpandConstant('{app}\desklink-control.exe');
   { A virus scanner may have taken ours: the one that is on can take itself away too. }
   if not FileExists(Helper) then Helper := ExpandConstant('{commonpf64}\DeskLink Control\desklink-control.exe');

@@ -30,7 +30,7 @@ FRAMEWORK = Path("/Library/Frameworks/GStreamer.framework/Versions/1.0")
 PLUGINS = """
 app audioconvert audioparsers audioresample audiotestsrc coreelements dtls isomp4 level matroska nice openh264 opus
 opusparse osxaudio playback rtp rtpmanager sctp soup srtp typefindfunctions videoconvertscale videofilter
-videoparsersbad videorate videotestsrc volume vpx webrtc
+videoparsersbad videotestsrc volume vpx webrtc
 """.split()
 # Loaded by a plugin (soup) while it runs, so no list of what it is linked to has it.
 LATER = ["libsoup-3.0.0.dylib"]

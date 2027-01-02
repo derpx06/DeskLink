@@ -52,7 +52,7 @@ class ReleaseHygieneTest {
     fun theVersionIsOneThingEverywhereItIsWritten() {
         val gradle = project("build.gradle.kts").readText()
         val name = Regex("versionName = \"([^\"]+)\"").find(gradle)!!.groupValues[1]
-        assertEquals("the version being released", "0.4.0", name)
+        assertEquals("the version being released", "0.4.1", name)
         val code = Regex("versionCode = (\\d+)").find(gradle)!!.groupValues[1]
         assertTrue("never lower than the first build (20000) or the first beta (20300)", code.toInt() >= 20300)
         val changelog = project("fastlane/metadata/android/en-US/changelogs/$code.txt").readText()

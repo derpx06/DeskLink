@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use gst::prelude::*;
 use windows::core::{IUnknown, Interface};
+use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
 
 use super::screens::{screens, WindowsDesktop, NO_SCREEN};
 use crate::core::media::ScreenSource;
@@ -100,6 +101,20 @@ impl TryFrom<ScreenSource> for DesktopSource {
     }
 }
 
+/// Whether the main screen is drawn by a graphics chip. A virtual machine often has none, nor a computer whose driver is
+/// missing: Windows' own stand-in is then the first and only one.
+fn graphics_chip() -> bool {
+    /// Microsoft's "Basic Render Driver".
+    const STAND_IN: (u32, u32) = (0x1414, 0x8c);
+    // SAFETY: plain COM calls; the objects are released here.
+    let first = unsafe {
+        CreateDXGIFactory1::<IDXGIFactory1>()
+            .and_then(|factory| factory.EnumAdapters1(0))
+            .and_then(|adapter| adapter.GetDesc1())
+    };
+    first.is_ok_and(|first| (first.VendorId, first.DeviceId) != STAND_IN)
+}
+
 impl DesktopSource {
     pub(crate) fn open(self) -> Result<Frames, String> {
         let lit = super::power::display_on("Showing this screen on your device")
@@ -117,6 +132,9 @@ impl DesktopSource {
             }
             Self::Monitor(monitor) => monitor,
         };
+        if !graphics_chip() {
+            crate::device_links::webrtc::screen::no_graphics_chip();
+        }
         let mut source = gst::ElementFactory::make("d3d11screencapturesrc")
             .property("show-cursor", true)
             .property("do-timestamp", true);

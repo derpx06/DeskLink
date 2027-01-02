@@ -63,6 +63,12 @@ const ONE_DEVICE: &str = "For this device only. It starts as the computer-wide s
 
 /// A computer-wide switch on a page about one phone says so (J18): it was read as belonging to the
 /// phone whose page it sits on.
+const FILE_MANAGER: &str = if cfg!(windows) {
+    "Show DeskLink in File Explorer"
+} else {
+    "Show Send to phone in the file manager"
+};
+
 const SWITCHES: &[Kind] = &[
     kind(
         "awake",
@@ -221,15 +227,15 @@ const SWITCHES: &[Kind] = &[
     kind(
         "file_manager",
         "document-send-symbolic",
-        "Show Send to phone in the file manager",
+        FILE_MANAGER,
         if cfg!(target_os = "linux") {
             "Adds Send to phone to the right-click menu of Files, Dolphin, Nemo and Thunar. Files \
              shows it after a restart (nautilus -q)."
         } else if cfg!(target_os = "macos") {
             "In Finder, right-click files, then Services, Send with DeskLink"
         } else {
-            "Right-click files, then \"Send to\", to find your devices there. Windows 11 has it \
-             under \"Show more options\"."
+            "Right-click files to send them to a device, and find what you received under DeskLink \
+             in the sidebar. Windows 11 has the menu under \"Show more options\", or hold Shift."
         },
         |s, _| s.file_manager_send,
         |_, on| DaemonCommand::SetFileManagerSend(on),
@@ -700,7 +706,7 @@ pub(crate) const ROWS: [SettingRow; 47] = [
     row(1, "{phone} may hear this computer's microphone", true, "mic microphone audio voice record sound listen this device only own choice"),
     row(1, "Bucket with {phone}", true, "shared folder files sync drop share"),
     row(1, "Downloads folder", true, "download location save where files go received folder open"),
-    row(1, "Show Send to phone in the file manager", true, "right click context menu files nautilus dolphin nemo thunar send to open with"),
+    row(1, FILE_MANAGER, true, "right click context menu files explorer sidebar nautilus dolphin nemo thunar send to phone file manager open with"),
     row(1, "Accept photos and screenshots from {phone}", true, "photos pictures images gallery camera screenshots automatic files"),
     row(2, "Glide onto {phone}", true, "mouse keyboard pointer cursor trackpad touchpad edge move control screen edge"),
     row(2, "Let the device control mouse and keyboard", true, "remote control share screen screen sharing mouse keyboard trackpad touchpad approve allow permissions"),

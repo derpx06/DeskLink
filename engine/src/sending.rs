@@ -58,6 +58,17 @@ pub(crate) fn asked(
     let Some((device, files)) = read(words) else {
         return false;
     };
+    send(daemon, device, files, say);
+    true
+}
+
+/// Sends `files` to `device` (the one used most, when it is empty), on a thread of its own, and tells the person.
+pub(crate) fn send(
+    daemon: &'static DaemonHandle,
+    device: String,
+    files: Vec<PathBuf>,
+    say: impl Fn(Value) + Send + 'static,
+) {
     std::thread::spawn(move || {
         crate::guard("send files", (), || {
             let answer = answer(daemon, &device, &files);
@@ -71,7 +82,6 @@ pub(crate) fn asked(
             );
         });
     });
-    true
 }
 
 fn answer(daemon: &DaemonHandle, device: &str, files: &[PathBuf]) -> Answer {

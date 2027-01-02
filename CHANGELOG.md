@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.1 (beta)
+
+Smoother screen sharing, calmer pages and a round of fixes. Works with 0.4.0 on the other device.
+
+- DeskLink in File Explorer on Windows: right-click files to send them to a device, also hundreds at once, and find what you received in the sidebar.
+- Smoother screen sharing from Windows: moving a window stays even, and a slow computer shares at a steady rate instead of stuttering.
+- Steadier on weak Wi-Fi: the picture follows the connection, and a still screen gets sharp again.
+- The phone's keyboard opens when needed: for a tap in a text field on the computer, now on Windows too, and for nothing else.
+- Calmer pages: search, All tools and pairing fit small windows and large text.
+- Windows remembers its window: it opens where you left it, and full screen has a button to leave.
+- Files carry on after a bad moment: a step that did not get through is tried again.
+- Fewer wrong messages: a computer that is only switched off is not said to need an update.
+- Full control lets go of keys: none stays held when it takes over from ordinary control.
+- A short Wi-Fi drop no longer ends a phone screen share, also with the phone's sound on.
+- Pairing shows the code on a phone on its side and in a split screen.
+- Search on the phone always shows its best match first.
+- About is easy to find in every app, with links to star DeskLink or help build it.
+- A new app icon in every app, in DeskLink's own colours.
+- Now playing no longer offers a player that has stopped responding.
+
 ## 0.4.0 (beta)
 
 DeskLink for Windows 10 and 11, safer pairing, and a polish of every app. Still a beta, and LAN only. Update DeskLink on both

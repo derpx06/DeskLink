@@ -39,9 +39,9 @@ android {
         targetSdk = 36
         // versionCode is independent of versionName and only ever goes up: the first build was numbered
         // 2.0.0 / 20000, so the product version 0.3.0 (the first public beta) is 20300 and the next
-        // beta or stable upload took 20302 (20301 went to Play), 0.4.0 is 20400, ... (never lower). Each upload needs a higher code.
-        versionCode = 20400
-        versionName = "0.4.0"
+        // beta or stable upload took 20302 (20301 went to Play), 0.4.0 is 20400, 0.4.1 is 20401, ... (never lower). Each upload needs a higher code.
+        versionCode = 20401
+        versionName = "0.4.1"
         // English only on purpose: the new strings (strings_ui, everything, guide: ~1260 keys) have no translations, so the
         // generated per-app language list (generateLocaleConfig) offers English alone rather than a mostly-English "German".
         // The old values-xx folders stay in the source for a later translation pass (docs/IMPROVEMENTS.md).

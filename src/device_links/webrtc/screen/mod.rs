@@ -28,6 +28,7 @@ mod bitrate;
 mod desktop_capture;
 mod encoder;
 mod inbound;
+mod load;
 mod pace;
 mod whole_pictures;
 #[cfg(target_os = "linux")]
@@ -38,6 +39,8 @@ use encoder::*;
 use inbound::*;
 
 // The crate-facing surface (everything else stays inside).
+#[cfg(windows)]
+pub(crate) use desktop_capture::no_graphics_chip;
 pub(crate) use desktop_capture::{DesktopScreenCapture, Held, RtpContinuity, RtpResume};
 pub(crate) use encoder::encoder_chain;
 #[cfg(test)]

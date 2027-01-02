@@ -1,0 +1,8 @@
+DeskLink 0.4.1 beta:
+- A new app icon
+- Smoother, steadier screen sharing, also on weak Wi-Fi
+- A short Wi-Fi drop no longer ends a share
+- The keyboard opens only for a tap in a text field on the computer
+- The pairing code is always in view, also on a phone on its side
+- Search shows its best match first
+- Files carry on after a bad moment

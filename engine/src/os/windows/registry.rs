@@ -2,9 +2,9 @@
 
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
-    RegCloseKey, RegDeleteKeyValueW, RegEnumValueW, RegGetValueW, RegOpenKeyExW, RegSetKeyValueW,
-    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_SZ, RRF_RT_REG_BINARY,
-    RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    RegCloseKey, RegDeleteKeyValueW, RegDeleteTreeW, RegEnumKeyExW, RegEnumValueW, RegGetValueW,
+    RegOpenKeyExW, RegSetKeyValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ,
+    REG_DWORD, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
 };
 
 use super::wide;
@@ -126,6 +126,85 @@ pub(super) fn set_user_text(key: &str, name: &str, value: &str) -> Result<(), St
             (value.len() * 2) as u32,
         )
     })
+}
+
+/// What DeskLink writes there.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Value {
+    Text(String),
+    Number(u32),
+}
+
+pub(super) fn set_user(key: &str, name: &str, value: &Value) -> Result<(), String> {
+    match value {
+        Value::Text(text) => set_user_text(key, name, text),
+        // SAFETY: NUL-terminated names and the four bytes of a number.
+        Value::Number(number) => done(unsafe {
+            RegSetKeyValueW(
+                HKEY_CURRENT_USER,
+                wide(key).as_ptr(),
+                wide(name).as_ptr(),
+                REG_DWORD,
+                std::ptr::from_ref(number).cast(),
+                4,
+            )
+        }),
+    }
+}
+
+/// The names of the keys in `key`; none when it cannot be read.
+pub(super) fn user_keys(key: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut open: HKEY = std::ptr::null_mut();
+    // SAFETY: a NUL-terminated name and a valid out pointer; the key is closed once below.
+    unsafe {
+        if RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            wide(key).as_ptr(),
+            0,
+            KEY_READ,
+            &mut open,
+        ) != ERROR_SUCCESS
+        {
+            return names;
+        }
+        // A key's name has at most 255 letters.
+        let mut name = [0u16; 256];
+        for at in 0.. {
+            let mut size = name.len() as u32;
+            let (none, no_size) = (std::ptr::null_mut(), std::ptr::null_mut());
+            if RegEnumKeyExW(
+                open,
+                at,
+                name.as_mut_ptr(),
+                &mut size,
+                std::ptr::null(),
+                none,
+                no_size,
+                std::ptr::null_mut(),
+            ) != ERROR_SUCCESS
+            {
+                break;
+            }
+            names.push(String::from_utf16_lossy(&name[..size as usize]));
+        }
+        RegCloseKey(open);
+    }
+    names
+}
+
+/// The key `key` with all that is in it. One that is not there counts as removed.
+pub(super) fn remove_user_tree(key: &str) -> Result<(), String> {
+    // An empty name would mean everything of this person's.
+    assert!(
+        key.starts_with(r"Software\") && !key.ends_with('\\'),
+        "{key}"
+    );
+    // SAFETY: a NUL-terminated name.
+    match unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, wide(key).as_ptr()) } {
+        ERROR_FILE_NOT_FOUND => Ok(()),
+        status => done(status),
+    }
 }
 
 /// A value that is not there counts as removed.
